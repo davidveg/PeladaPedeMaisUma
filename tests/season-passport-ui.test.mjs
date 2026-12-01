@@ -48,8 +48,9 @@ test("carimbos distinguem vitória, derrota, empate e ausência no site e no apl
   assert.match(mobilePalette, /WIN:[\s\S]*textColor: "#176A40"/);
   assert.match(mobilePalette, /LOSS:[\s\S]*textColor: "#A83229"/);
   assert.match(mobilePalette, /DRAW:[\s\S]*textColor: "#52615A"/);
+  assert.match(mobilePalette, /ABSENT:[\s\S]*textColor: "#5F6D65"/);
   assert.match(mobilePassport, /config\.teamBlueColor/);
   assert.match(mobilePassport, /contrastTextColor\(teamColor\)/);
-  assert.match(mobilePreview, /passportResultPalette\[stamp\.result\]/);
-  assert.match(mobilePassport, /passportResultPalette\[stamp\.result\]/);
+  assert.match(mobilePreview, /passportResultStyle\(stamp\.result,\s*appearance,\s*palette\)/);
+  assert.match(mobilePassport, /passportResultStyle\(stamp\.result,\s*appearance,\s*colors\)/);
 });
