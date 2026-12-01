@@ -4,6 +4,10 @@ export async function renderRecapPng(element: HTMLElement, title: string, backgr
   const blob = await toBlob(element, {
     backgroundColor,
     cacheBust: true,
+    // Player photos share the /api/upload pathname and are distinguished by
+    // their `key` query parameter. Without this, html-to-image caches the
+    // first photo and reuses it for every player in the generated image.
+    includeQueryParams: true,
     pixelRatio: 2,
   });
   if (!blob) throw new Error("Não foi possível gerar a imagem da resenha.");

@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/api";
 import { useAuth } from "@/auth";
-import { colors } from "@/theme";
 import { useMobileBranding } from "@/branding";
 import { financeEntryVisible } from "@/finance";
 import { hasPermission, MODERATOR_PERMISSIONS } from "@/moderator-permissions";
@@ -14,7 +13,8 @@ import { hasPermission, MODERATOR_PERMISSIONS } from "@/moderator-permissions";
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
 function TabIcon({ focused, color, active, inactive }: { focused: boolean; color: ColorValue; active: IconName; inactive: IconName }) {
-  return <View style={[styles.iconPill, focused && styles.iconPillActive]}>
+  const { palette } = useMobileBranding();
+  return <View style={[styles.iconPill, focused && { backgroundColor: palette.selectedSoft }]}>
     <Ionicons name={focused ? active : inactive} size={22} color={color}/>
   </View>;
 }
@@ -34,7 +34,7 @@ export default function AppLayout() {
     queryFn: () => apiFetch<{ unread: number }>("/api/notifications"),
     enabled: Boolean(account),
   });
-  if (loading || brandingLoading) return <View style={styles.loading}><ActivityIndicator color={palette.green}/></View>;
+  if (loading || brandingLoading) return <View style={[styles.loading, { backgroundColor: palette.cream }]}><ActivityIndicator color={palette.green}/></View>;
   if (!account) return <Redirect href="/login"/>;
   const canConfigureWeights = hasPermission(account, MODERATOR_PERMISSIONS.BALANCE_CONFIG_MANAGE);
   const financeVisible = financeEntryVisible(account, instanceConfig.financeEnabled);
@@ -43,10 +43,10 @@ export default function AppLayout() {
   const unreadNotifications = notificationsQuery.data?.unread || 0;
 
   return <Tabs screenOptions={{
-    headerStyle: { backgroundColor: palette.green },
-    headerTintColor: "#fff",
-    tabBarActiveTintColor: palette.green,
-    tabBarInactiveTintColor: "#7A847F",
+    headerStyle: { backgroundColor: palette.header },
+    headerTintColor: palette.headerText,
+    tabBarActiveTintColor: palette.selectedText,
+    tabBarInactiveTintColor: palette.navigationMuted,
     tabBarHideOnKeyboard: true,
     tabBarLabelStyle: styles.tabLabel,
     tabBarItemStyle: styles.tabItem,
@@ -54,8 +54,8 @@ export default function AppLayout() {
       height: 76 + insets.bottom,
       paddingBottom: 6 + insets.bottom,
       paddingTop: 6,
-      borderTopColor: colors.border,
-      backgroundColor: "#FFFFFF",
+      borderTopColor: palette.border,
+      backgroundColor: palette.navigation,
     },
   }}>
     <Tabs.Screen name="index" options={{ href: null }}/>
@@ -63,14 +63,14 @@ export default function AppLayout() {
       title: "Partidas",
       href: null,
       tabBarBadge: pendingVotes || undefined,
-      tabBarBadgeStyle: styles.badge,
+      tabBarBadgeStyle: { ...styles.badge, backgroundColor: palette.danger, color: palette.onDanger },
       tabBarIcon: ({ focused, color }) => <TabIcon focused={focused} color={color} active="people" inactive="people-outline"/>,
     }}/>
     <Tabs.Screen name="separations/[id]" options={{ href: null, title: "Detalhes" }}/>
     <Tabs.Screen name="matches/index" options={{
       title: "Partidas",
       tabBarBadge: (pendingVotes + pendingMatches) || undefined,
-      tabBarBadgeStyle: styles.badge,
+      tabBarBadgeStyle: { ...styles.badge, backgroundColor: palette.danger, color: palette.onDanger },
       tabBarIcon: ({ focused, color }) => <TabIcon focused={focused} color={color} active="calendar" inactive="calendar-outline"/>,
     }}/>
     <Tabs.Screen name="matches/[id]" options={{ href: null, title: "Partida" }}/>
@@ -78,7 +78,7 @@ export default function AppLayout() {
     <Tabs.Screen name="notifications" options={{
       title: "Avisos",
       tabBarBadge: unreadNotifications || undefined,
-      tabBarBadgeStyle: styles.badge,
+      tabBarBadgeStyle: { ...styles.badge, backgroundColor: palette.danger, color: palette.onDanger },
       tabBarIcon: ({ focused, color }) => <TabIcon focused={focused} color={color} active="notifications" inactive="notifications-outline"/>,
     }}/>
     <Tabs.Screen name="card" options={{
@@ -117,6 +117,5 @@ const styles = StyleSheet.create({
   tabItem: { paddingTop: 2 },
   tabLabel: { marginTop: 2, fontWeight: "800", fontSize: 10 },
   iconPill: { width: 42, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  iconPillActive: { backgroundColor: "#E5F0E9" },
-  badge: { backgroundColor: colors.danger, color: "#fff", fontWeight: "900" },
+  badge: { fontWeight: "900" },
 });

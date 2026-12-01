@@ -4,9 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { API_BASE_URL, apiFetch } from "@/api";
-import { useMobileBranding } from "@/branding";
+import { useMobileBranding, useThemedStyles, useThemeColors } from "@/branding";
 import { Button, EmptyState, ErrorState, Header, Screen } from "@/components";
-import { colors, shadow } from "@/theme";
+import { shadow, type MobilePalette, type Appearance } from "@/theme";
 import type { HallOfFame, HallPlayer } from "@/types";
 import { AchievementBadge } from "@/achievement-badge";
 import { CollectiveBadge } from "@/collective-badge";
@@ -14,6 +14,7 @@ import { HallRecordBadge } from "@/hall-record-badge";
 import { mobilePlayerPhotoUrl } from "@/player-photo-url";
 
 export default function HallOfFameScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter(), { palette } = useMobileBranding(), [season, setSeason] = useState<number | "all">("all");
   const query = useQuery({ queryKey: ["hall-of-fame"], queryFn: ({ signal }) => apiFetch<HallOfFame>("/api/hall-of-fame", { signal }) });
   const classes = useMemo(() => season === "all" ? query.data?.classes || [] : query.data?.classes.filter(item => item.seasonNumber === season) || [], [query.data?.classes, season]);
@@ -40,9 +41,11 @@ export default function HallOfFameScreen() {
   </ScrollView></Screen>;
 }
 
-function Section({eyebrow,title,description,color}:{eyebrow:string;title:string;description:string;color:string}) { return <View style={styles.sectionTitle}><Text style={[styles.eyebrow,{color}]}>{eyebrow}</Text><Text style={styles.title}>{title}</Text><Text style={styles.description}>{description}</Text></View>; }
-function Filter({active,label,onPress,color}:{active:boolean;label:string;onPress():void;color:string}) { return <Pressable accessibilityRole="button" accessibilityState={{selected:active}} onPress={onPress} style={[styles.filter,active&&{backgroundColor:color,borderColor:color}]}><Text style={[styles.filterText,active&&styles.filterTextActive]}>{label}</Text></Pressable>; }
+function Section({eyebrow,title,description,color}:{eyebrow:string;title:string;description:string;color:string}) { const styles = useThemedStyles(createStyles); return <View style={styles.sectionTitle}><Text style={[styles.eyebrow,{color}]}>{eyebrow}</Text><Text style={styles.title}>{title}</Text><Text style={styles.description}>{description}</Text></View>; }
+function Filter({active,label,onPress,color}:{active:boolean;label:string;onPress():void;color:string}) { const styles = useThemedStyles(createStyles); const { palette, appearance } = useMobileBranding(); const fill = appearance === "dark" ? palette.primary : color; return <Pressable accessibilityRole="button" accessibilityState={{selected:active}} onPress={onPress} style={[styles.filter,active&&{backgroundColor:fill,borderColor:fill}]}><Text style={[styles.filterText,active&&{color:palette.onPrimary}]}>{label}</Text></Pressable>; }
 function Avatar({player,size}:{player:HallPlayer;size:number}) {
+  const styles = useThemedStyles(createStyles);
+  const colors = useThemeColors();
   const [failedUri,setFailedUri]=useState<string|null>(null);
   const uri=mobilePlayerPhotoUrl(player.photoUrl,API_BASE_URL);
   const dimensions={width:size,height:size,borderRadius:size/2};
@@ -50,17 +53,17 @@ function Avatar({player,size}:{player:HallPlayer;size:number}) {
 }
 function dateLabel(value:string){const date=new Date(`${value.slice(0,10)}T12:00:00`);return Number.isNaN(date.getTime())?value:date.toLocaleDateString("pt-BR")}
 
-const styles=StyleSheet.create({
+const createStyles = (colors: MobilePalette, appearance: Appearance) => StyleSheet.create({
   content:{padding:16,paddingBottom:34,gap:14},
   grow:{flex:1,minWidth:0},
-  intro:{flexDirection:"row",alignItems:"center",gap:14,borderWidth:1,borderRadius:20,backgroundColor:colors.card,padding:17,...shadow},
+  intro:{flexDirection:"row",alignItems:"center",gap:14,borderWidth:1,borderRadius:20,backgroundColor:colors.card,padding:17,...(appearance === "light" ? shadow : {})},
   emblem:{width:76,height:76,alignItems:"center",justifyContent:"center",borderWidth:2,borderRadius:38},emblemStar:{fontSize:23,fontWeight:"900"},emblemText:{fontSize:12,fontWeight:"900",letterSpacing:1},
   title:{color:colors.text,fontSize:23,lineHeight:28,fontWeight:"900"},description:{color:colors.muted,fontSize:12,lineHeight:18},eyebrow:{fontSize:9,fontWeight:"900",letterSpacing:1.1},loading:{minHeight:120,alignItems:"center",justifyContent:"center"},
   summary:{flexDirection:"row",flexWrap:"wrap",gap:8},metric:{flexGrow:1,flexBasis:"46%",minHeight:78,justifyContent:"center",borderWidth:1,borderColor:colors.border,borderRadius:14,backgroundColor:colors.card,padding:13},metricValue:{fontSize:26,fontWeight:"900"},metricLabel:{marginTop:3,color:colors.muted,fontSize:9,fontWeight:"800",textTransform:"uppercase"},
-  communityProgress:{gap:8},communityGoal:{gap:8,borderWidth:1,borderColor:colors.border,borderRadius:14,backgroundColor:colors.card,padding:13},communityGoalHead:{flexDirection:"row",alignItems:"center",gap:9},communityIcon:{fontSize:23},communityGoalTitle:{color:colors.text,fontSize:14,fontWeight:"900"},communityPercent:{fontSize:17,fontWeight:"900"},communityTrack:{height:8,overflow:"hidden",borderRadius:99,backgroundColor:"#E3EBE6"},communityTrackValue:{height:"100%",borderRadius:99},communityCount:{color:colors.muted,fontSize:8,fontWeight:"800",textAlign:"right"},communityMilestone:{flexDirection:"row",gap:11,borderWidth:1,borderColor:colors.border,borderRadius:15,backgroundColor:colors.card,padding:14},communityMilestoneIcon:{width:48,height:48,alignItems:"center",justifyContent:"center",borderWidth:1,borderRadius:24},
-  sectionTitle:{gap:4,marginTop:8},featured:{gap:13,borderWidth:1,borderColor:colors.border,borderRadius:18,backgroundColor:colors.card,padding:17,...shadow},featuredTop:{flexDirection:"row",alignItems:"center",gap:13},avatar:{borderWidth:2,borderColor:colors.border,backgroundColor:"#E9EFEB"},avatarFallback:{alignItems:"center",justifyContent:"center"},featuredName:{color:colors.text,fontSize:21,fontWeight:"900",marginVertical:2},badges:{flexDirection:"row",flexWrap:"wrap",gap:6},badge:{borderWidth:1,borderRadius:99,paddingHorizontal:8,paddingVertical:5,fontSize:8,fontWeight:"800"},
+  communityProgress:{gap:8},communityGoal:{gap:8,borderWidth:1,borderColor:colors.border,borderRadius:14,backgroundColor:colors.card,padding:13},communityGoalHead:{flexDirection:"row",alignItems:"center",gap:9},communityIcon:{fontSize:23},communityGoalTitle:{color:colors.text,fontSize:14,fontWeight:"900"},communityPercent:{fontSize:17,fontWeight:"900"},communityTrack:{height:8,overflow:"hidden",borderRadius:99,backgroundColor:(appearance === "dark" ? colors.border : "#E3EBE6")},communityTrackValue:{height:"100%",borderRadius:99},communityCount:{color:colors.muted,fontSize:8,fontWeight:"800",textAlign:"right"},communityMilestone:{flexDirection:"row",gap:11,borderWidth:1,borderColor:colors.border,borderRadius:15,backgroundColor:colors.card,padding:14},communityMilestoneIcon:{width:48,height:48,alignItems:"center",justifyContent:"center",borderWidth:1,borderRadius:24},
+  sectionTitle:{gap:4,marginTop:8},featured:{gap:13,borderWidth:1,borderColor:colors.border,borderRadius:18,backgroundColor:colors.card,padding:17,...(appearance === "light" ? shadow : {})},featuredTop:{flexDirection:"row",alignItems:"center",gap:13},avatar:{borderWidth:2,borderColor:colors.border,backgroundColor:(appearance === "dark" ? colors.surface : "#E9EFEB")},avatarFallback:{alignItems:"center",justifyContent:"center"},featuredName:{color:colors.text,fontSize:21,fontWeight:"900",marginVertical:2},badges:{flexDirection:"row",flexWrap:"wrap",gap:6},badge:{borderWidth:1,borderRadius:99,paddingHorizontal:8,paddingVertical:5,fontSize:8,fontWeight:"800"},
   playerMetrics:{flexDirection:"row",overflow:"hidden",borderWidth:1,borderColor:colors.border,borderRadius:12},playerMetric:{flex:1,minWidth:0,paddingVertical:10,paddingHorizontal:3,borderRightWidth:1,borderRightColor:colors.border},playerMetricValue:{color:colors.green,fontSize:18,fontWeight:"900",textAlign:"center"},playerMetricLabel:{marginTop:2,color:colors.muted,fontSize:8,fontWeight:"800",textAlign:"center",textTransform:"uppercase"},
-  filters:{gap:8,paddingRight:16},filter:{minHeight:40,justifyContent:"center",borderWidth:1,borderColor:colors.border,borderRadius:99,backgroundColor:colors.card,paddingHorizontal:14},filterText:{color:colors.text,fontSize:11,fontWeight:"800"},filterTextActive:{color:"#FFFFFF"},
+  filters:{gap:8,paddingRight:16},filter:{minHeight:40,justifyContent:"center",borderWidth:1,borderColor:colors.border,borderRadius:99,backgroundColor:colors.card,paddingHorizontal:14},filterText:{color:colors.text,fontSize:11,fontWeight:"800"},
   hallClass:{overflow:"hidden",borderWidth:1,borderColor:colors.border,borderRadius:17,backgroundColor:colors.card},classHead:{alignItems:"center",padding:14,borderBottomWidth:1,borderBottomColor:colors.border},classNumber:{color:colors.text,fontSize:32,fontWeight:"900"},classDate:{color:colors.muted,fontSize:9},classMember:{flexDirection:"row",alignItems:"center",gap:10,padding:14,borderBottomWidth:1,borderBottomColor:colors.border},medal:{fontSize:22},memberName:{color:colors.text,fontSize:14,fontWeight:"900"},memberDetail:{marginTop:2,color:colors.muted,fontSize:10},
   records:{flexDirection:"row",flexWrap:"wrap",gap:8},record:{flexGrow:1,flexBasis:"46%",minHeight:225,borderWidth:1,borderColor:colors.border,borderRadius:15,backgroundColor:colors.card,padding:14},recordTitle:{marginTop:6,color:colors.muted,fontSize:9,fontWeight:"900",textTransform:"uppercase"},recordValue:{marginTop:3,fontSize:31,fontWeight:"900"},recordUnit:{color:colors.muted,fontSize:9},recordPlayers:{gap:6,marginTop:"auto",paddingTop:11,borderTopWidth:1,borderTopColor:colors.border},recordPlayer:{flexDirection:"row",alignItems:"center",gap:6},recordPlayerName:{flex:1,color:colors.text,fontSize:9,fontWeight:"800"},
   moment:{flexDirection:"row",gap:12,borderWidth:1,borderColor:colors.border,borderRadius:15,backgroundColor:colors.card,padding:14},momentDate:{color:colors.muted,fontSize:8,fontWeight:"700"},momentTitle:{marginTop:2,color:colors.text,fontSize:17,fontWeight:"900"},momentPlayer:{marginTop:2,fontSize:11,fontWeight:"900"},momentLink:{marginTop:7,fontSize:10,fontWeight:"900"},

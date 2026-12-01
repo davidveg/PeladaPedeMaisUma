@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { competenceLabel, financeEntryVisible, money, monthlyPaymentsMessage, moveCompetence } from "../src/finance.ts";
+import { competenceLabel, financeEntryVisible, money, monthlyPaymentsMessage, moveCompetence, parseFinanceAmount, parseFinanceDate } from "../src/finance.ts";
+
+test("interpreta valores em centavos e datas locais dos formulários financeiros", () => {
+  assert.equal(parseFinanceAmount("1.234,56"), 123456);
+  assert.equal(parseFinanceAmount("15.25"), 1525);
+  assert.equal(parseFinanceAmount("-10,00"), -1000);
+  assert.equal(parseFinanceAmount("2,345"), null);
+  assert.equal(parseFinanceAmount(""), null);
+  assert.equal(parseFinanceDate("29/02/2028"), "2028-02-29");
+  assert.equal(parseFinanceDate("29/02/2026"), null);
+  assert.equal(parseFinanceDate("31/04/2026"), null);
+});
 
 test("respeita ativação, associação e permissão financeira na aba", () => {
   assert.equal(financeEntryVisible({ role: "player", playerId: "player-1" }, true), true);

@@ -7,6 +7,7 @@ import ts from "typescript";
 import * as statistics from "../src/statistics.ts";
 import { mobilePlayerPhotoUrl } from "../src/player-photo-url.ts";
 import { contrastTextColor } from "../src/team-colors.ts";
+import * as theme from "../src/theme.ts";
 import { buildMonthlyCareerHighlights, buildPublicStatistics } from "../../lib/public-statistics.ts";
 import { calculateAdvancedStatistics } from "../../lib/statistics-engine.ts";
 
@@ -47,12 +48,22 @@ function runtime(data = advanced, options = {}) {
   const native = Object.fromEntries(["View", "Text", "Image", "Pressable", "ScrollView", "Switch", "TextInput", "Modal", "KeyboardAvoidingView", "ActivityIndicator", "RefreshControl"].map(name => [name, name]));
   const absoluteFill = { position: "absolute", top: 0, left: 0, bottom: 0, right: 0 };
   Object.assign(native, { StyleSheet: { create: styles => styles, absoluteFill, absoluteFillObject: absoluteFill }, Platform: { OS: "android" }, Alert: { alert: (...args) => alerts.push(args) }, BackHandler: { addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 360, height: 800, fontScale: options.fontScale || 1 }), FlatList: ({ data, renderItem, ListEmptyComponent }) => data.length ? data.map(item => renderItem({ item })) : ListEmptyComponent });
-  const branding = { useMobileBranding: () => ({ config: { teamBlueName: "Vermelho", teamYellowName: "Branco" }, palette: { blue: "#FF0000", yellow: "#FFFFFF", green: "#174D3A", border: "#D5E2D9" } }) };
+  const appearance = options.appearance || "light";
+  const config = {
+    appPrimaryColor: "#174D3A", appSecondaryColor: "#D9F36B", appBackgroundColor: "#F6F4EC", appTextColor: "#17221D",
+    teamBlueName: "Vermelho", teamYellowName: "Branco", teamBlueColor: "#FF0000", teamYellowColor: "#FFFFFF",
+  };
+  const palette = theme.createMobilePalette(config, appearance);
+  const branding = {
+    useMobileBranding: () => ({ config, appearance, palette }),
+    useThemedStyles: create => create(appearance === "dark" ? palette : theme.colors, appearance),
+  };
   const components = Object.fromEntries(["Screen", "Card", "Button", "Header", "UpdatedAt", "ErrorState"].map(name => [name, name]));
   const api = { API_BASE_URL: "https://test.invalid", apiFetch: (...args) => { calls.push(args); return data; } };
   const imports = {
     react, "react/jsx-runtime": jsxRuntime, "react-native": native,
     "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" }, "@expo/vector-icons/Ionicons": "Icon",
+    "expo-status-bar": { StatusBar: "StatusBar" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
     "expo-clipboard": { setStringAsync: async () => {} }, "expo-sharing": { isAvailableAsync: async () => true, shareAsync: async () => {} },
     "react-native-view-shot": { captureRef: async () => "selection.png", releaseCapture() {} },
@@ -68,6 +79,7 @@ function runtime(data = advanced, options = {}) {
       const basename = path.replace(/^\.\//, "").replace(/^@\//, "");
       if (basename === "statistics") return statistics;
       if (basename === "player-photo-url") return { mobilePlayerPhotoUrl };
+      if (basename === "theme") return theme;
       if (basename === "team-colors") return { contrastTextColor };
       if (basename === "components") return components;
       if (basename === "branding") return branding;
@@ -86,7 +98,7 @@ function runtime(data = advanced, options = {}) {
     if (element.type === "Modal" && !element.props.visible) return [];
     return [element, ...visit(element.props.children, `${path}/children`)];
   }
-  return { load, navigation, alerts, queries, calls, queryResult,
+  return { load, navigation, alerts, queries, calls, queryResult, palette,
     render(name, component = "default", props = {}) { return visit(jsxRuntime.jsx(load(name)[component], props)); },
   };
 }
@@ -173,6 +185,27 @@ test("campo adapta onze vagas e fontes grandes sem altura fixa", () => {
   assert.ok(tree.some(node => node.type === "Button" && node.props.title === "Compartilhar seleção no WhatsApp"));
 });
 
+test("imagem compartilhada da seleção mantém a foto de cada jogador no aplicativo", () => {
+  const app = runtime();
+  const goalkeeper = { ...players[2], photoUrl: "/api/photos/g.jpg" };
+  const award = {
+    month: "2026-07",
+    formation: { goalkeepers: 1, defenders: 0, midfielders: 0, attackers: 1 },
+    selection: [
+      { player: goalkeeper, role: "Goleiro", totalMomentum: 0.2 },
+      { player: players[0], role: "Ataque", totalMomentum: 0.4 },
+    ],
+  };
+  const tree = app.render("statistics-awards", "MonthlyPitch", { award, onSelectStanding() {} });
+  const photos = tree.filter(node => node.type === "Image").map(node => node.props.source.uri);
+  assert.deepEqual(photos, [
+    "https://test.invalid/api/photos/a.jpg",
+    "https://test.invalid/api/photos/g.jpg",
+  ]);
+  assert.match(texts(tree), /Jogador de nome bastante longo/);
+  assert.match(texts(tree), /Goleiro/);
+});
+
 test("toque no jogador da seleção abre a composição mensal do momentum e a partida", () => {
   const app = runtime();
   let selected;
@@ -242,4 +275,35 @@ test("cartões se empilham com fonte ampliada e nomes continuam sem corte", () =
   assert.equal(style(tree[0]).flexBasis, "100%");
   assert.equal(style(tree[0]).height, undefined);
   assert.ok(tree.filter(node => node.type === "Text").every(node => node.props.numberOfLines === undefined));
+});
+
+test("seletor escuro preserva busca, seleção e contraste", () => {
+  const app = runtime(advanced, { appearance: "dark" });
+  let chosen;
+  const props = {
+    label: "Jogador analisado", value: "a",
+    options: players.map(player => ({ label: player.displayName, value: player.id, player })),
+    onChange: value => { chosen = value; },
+  };
+  const render = () => app.render("statistics-ui", "Select", props);
+  let tree = render();
+  const select = tree.find(node => node.type === "Pressable");
+  assert.equal(style(select).backgroundColor, app.palette.input);
+  select.props.onPress();
+
+  tree = render();
+  const modal = tree.find(node => node.type === "SafeAreaView");
+  assert.equal(style(modal).backgroundColor, app.palette.cream);
+  const search = tree.find(node => node.type === "TextInput");
+  assert.equal(search.props.keyboardAppearance, "dark");
+  assert.ok(theme.contrastRatio(search.props.placeholderTextColor, style(search).backgroundColor) >= 4.5);
+  const check = tree.find(node => node.type === "Icon" && node.props.name === "checkmark-circle");
+  assert.equal(check.props.color, app.palette.selectedText);
+  search.props.onChangeText("goleiro");
+  tree = render();
+  const results = tree.filter(node => node.type === "Pressable" && "selected" in (node.props.accessibilityState || {}));
+  assert.equal(results.length, 1);
+  results[0].props.onPress();
+  assert.equal(chosen, "g");
+  assert.equal(render().some(node => node.type === "Modal"), false);
 });

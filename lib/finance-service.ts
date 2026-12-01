@@ -91,6 +91,36 @@ async function assertCompetencesOpen(...competences: string[]) {
   }
 }
 
+// A failed check aborts the same database batch that writes the ledger and its audit.
+// Successful checks insert no rows.
+function rejectFinanceWrite(condition: string, ...parameters: (string | number)[]) {
+  return db().prepare(`INSERT INTO financial_write_checks (violation) SELECT 1 WHERE ${condition}`).bind(...parameters);
+}
+
+function checkOpenCompetences(...values: string[]) {
+  const competences = [...new Set(values)];
+  return rejectFinanceWrite(`EXISTS (SELECT 1 FROM financial_monthly_closures WHERE scope_id=? AND competence IN (${competences.map(() => "?").join(",")}))`, FINANCIAL_SCOPE, ...competences);
+}
+
+function isWriteConflict(error: unknown) {
+  return /financial_write_conflict/i.test(String(error));
+}
+
+async function writeFinance(statements: Parameters<ReturnType<typeof db>["batch"]>[0], competences: string[] = []) {
+  const uniqueCompetences = [...new Set(competences)];
+  const checks: D1PreparedStatement[] = [];
+  for (let offset = 0; offset < uniqueCompetences.length; offset += 80) {
+    checks.push(checkOpenCompetences(...uniqueCompetences.slice(offset, offset + 80)));
+  }
+  try {
+    await db().batch([...checks, ...statements]);
+  } catch (error) {
+    if (!isWriteConflict(error)) throw error;
+    await assertCompetencesOpen(...competences);
+    throw new FinanceError("Os dados financeiros mudaram enquanto a ação era processada. Confira os valores atualizados e tente novamente.", 409);
+  }
+}
+
 function comparableClosure(summary: any, monthlyPlayers: number) {
   return {
     currentBalanceCents: Number(summary?.currentBalanceCents || 0), incomeCents: Number(summary?.incomeCents || 0), expenseCents: Number(summary?.expenseCents || 0),
@@ -184,10 +214,12 @@ async function calculateSummary(competence: string, charges: any[], expenses: an
 async function loadPlayerFinance(viewer: any, competence: string) {
   if (!viewer.playerId) throw new FinanceError("Associe sua conta a um jogador para consultar o financeiro.", 403);
   const rows = await db().prepare(`SELECT c.*,p.display_name player_name,p.type player_type,COALESCE(SUM(CASE WHEN fp.status='COMPLETED' THEN fp.amount_cents ELSE 0 END),0) paid_cents,MAX(CASE WHEN fp.status='COMPLETED' THEN fp.paid_at END) last_paid_at FROM financial_charges c JOIN players p ON p.id=c.player_id LEFT JOIN financial_payments fp ON fp.charge_id=c.id WHERE c.scope_id=? AND c.player_id=? GROUP BY c.id ORDER BY c.competence DESC,c.due_date DESC`).bind(FINANCIAL_SCOPE, viewer.playerId).all();
-  const charges = rows.results.map(rowCharge), chargeIds = charges.map(item => item.id);
+  const charges = rows.results.map(rowCharge);
   let payments: any[] = [];
-  if (chargeIds.length) {
-    const result = await db().prepare(`SELECT id,charge_id,amount_cents,paid_at,method,notes,status FROM financial_payments WHERE scope_id=? AND charge_id IN (${chargeIds.map(() => "?").join(",")}) ORDER BY paid_at DESC`).bind(FINANCIAL_SCOPE, ...chargeIds).all();
+  if (charges.length) {
+    const result = await db().prepare(`SELECT p.id,p.charge_id,p.amount_cents,p.paid_at,p.method,p.notes,p.status
+      FROM financial_payments p JOIN financial_charges c ON c.id=p.charge_id AND c.scope_id=p.scope_id
+      WHERE p.scope_id=? AND c.player_id=? ORDER BY p.paid_at DESC`).bind(FINANCIAL_SCOPE, viewer.playerId).all();
     payments = result.results.map((row: any) => ({ id: row.id, chargeId: row.charge_id, amountCents: Number(row.amount_cents), paidAt: row.paid_at, method: row.method, notes: row.notes, status: row.status }));
   }
   return { viewer: { accountType: viewer.accountType, email: viewer.email, playerId: viewer.playerId }, competence, charges, payments, totalPendingCents: charges.filter(item => !["CANCELLED", "EXEMPT", "PAID"].includes(item.storedStatus)).reduce((sum, item) => sum + item.remainingCents, 0) };
@@ -207,7 +239,9 @@ export async function saveSettings(payload: any, admin: any) {
     const closure = await db().prepare(`SELECT competence FROM financial_monthly_closures WHERE scope_id=? ORDER BY competence LIMIT 1`).bind(FINANCIAL_SCOPE).first<any>();
     if (closure) throw new FinanceError(`O saldo inicial não pode ser alterado porque já existe um fechamento em ${competenceLabel(closure.competence)}. Reabra as competências fechadas antes de ajustar esse valor.`, 409);
   }
-  const statements = [db().prepare(`UPDATE financial_settings SET default_monthly_fee_cents=?,default_due_day=?,opening_balance_cents=?,initial_competence=?,pix_key=?,updated_at=? WHERE scope_id=?`).bind(defaultMonthlyFeeCents, defaultDueDay, openingBalanceCents, initialCompetence, pixKey, now, FINANCIAL_SCOPE)];
+  const statements = [
+    rejectFinanceWrite(`EXISTS (SELECT 1 FROM financial_settings s JOIN financial_monthly_closures c ON c.scope_id=s.scope_id WHERE s.scope_id=? AND s.opening_balance_cents<>?)`, FINANCIAL_SCOPE, openingBalanceCents),
+    db().prepare(`UPDATE financial_settings SET default_monthly_fee_cents=?,default_due_day=?,opening_balance_cents=?,initial_competence=?,pix_key=?,updated_at=? WHERE scope_id=?`).bind(defaultMonthlyFeeCents, defaultDueDay, openingBalanceCents, initialCompetence, pixKey, now, FINANCIAL_SCOPE)];
   const normalizedPlayers: any[] = [];
   let updatedPendingCharges = 0;
   if (Array.isArray(payload.players)) for (const item of payload.players) {
@@ -234,7 +268,7 @@ export async function saveSettings(payload: any, admin: any) {
     }
   }
   statements.push(auditStatement(admin.id, "FINANCIAL_SETTINGS_UPDATED", "financial_settings", FINANCIAL_SCOPE, { defaultMonthlyFeeCents, defaultDueDay, openingBalanceCents, initialCompetence, pixKey, players: normalizedPlayers, updatedPendingCharges }, previous));
-  await db().batch(statements);
+  await writeFinance(statements);
   const updatedMessage = updatedPendingCharges === 0 ? "" : updatedPendingCharges === 1 ? " 1 mensalidade pendente foi atualizada." : ` ${updatedPendingCharges} mensalidades pendentes foram atualizadas.`;
   return { message: `Configurações financeiras salvas.${updatedMessage}`, updatedPendingCharges };
 }
@@ -327,7 +361,7 @@ export async function generateMonthlyFees(payload: any, admin: any) {
     statements.push(db().prepare(`INSERT INTO financial_charges (id,scope_id,player_id,type,description,category,amount_cents,competence,due_date,status,created_by_administrator_id,created_at,updated_at) VALUES (?,?,?,'MONTHLY_FEE',?,'MONTHLY_FEE',?,?,?,'PENDING',?,?,?)`).bind(id, FINANCIAL_SCOPE, player.id, `Mensalidade de ${player.display_name}`, amount, competence, dueDate, admin.id, now, now));
   }
   statements.push(auditStatement(admin.id, "MONTHLY_FEES_GENERATED", "financial_charge_batch", competence, { competence, dueDate, chargeIds: createdIds, includeGoalkeepers, goalkeepersOnly }));
-  try { await db().batch(statements); }
+  try { await writeFinance(statements, [competence]); }
   catch (error: any) { if (/unique|constraint/i.test(String(error?.message))) throw new FinanceError("As mensalidades desta competência já foram geradas.", 409); throw error; }
   const message = goalkeepersOnly
     ? createdIds.length === 1 ? "1 goleiro incluído nesta competência." : `${createdIds.length} goleiros incluídos nesta competência.`
@@ -346,37 +380,51 @@ export async function createCharge(payload: any, admin: any) {
   const id = crypto.randomUUID(), now = new Date().toISOString();
   const data = { description: text(payload.description, "descrição", 180), category: text(payload.category || type, "categoria", 60), amountCents: cents(payload.amountCents), competence: normalizeCompetence(payload.competence), dueDate: dateOnly(payload.dueDate, "data de vencimento") };
   await assertCompetencesOpen(data.competence);
-  await db().batch([
+  await writeFinance([
     db().prepare(`INSERT INTO financial_charges (id,scope_id,player_id,match_id,type,description,category,amount_cents,competence,due_date,status,created_by_administrator_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'PENDING',?,?,?)`).bind(id, FINANCIAL_SCOPE, playerId, matchId, type, data.description, data.category, data.amountCents, data.competence, data.dueDate, admin.id, now, now),
     auditStatement(admin.id, "FINANCIAL_CHARGE_CREATED", "financial_charge", id, { ...data, type, playerId, matchId }),
-  ]);
+  ], [data.competence]);
   return { id, message: "Cobrança criada." };
 }
 
 export async function registerPayment(payload: any, admin: any) {
   await ensureDb();
   const chargeId = String(payload.chargeId || ""), idempotencyKey = uniqueKey(payload.idempotencyKey);
-  const prior: any = await db().prepare(`SELECT id,charge_id FROM financial_payments WHERE scope_id=? AND idempotency_key=?`).bind(FINANCIAL_SCOPE, idempotencyKey).first();
-  if (prior) return { id: prior.id, chargeId: prior.charge_id, message: "Pagamento já registrado.", idempotent: true };
+  const amountCents = cents(payload.amountCents);
+  const paidAt = occurredAt(payload.paidAt, "data de pagamento"), paymentMethod = method(payload.method), notes = text(payload.notes, "observação", 1000, false);
+  const replay = (payment: any) => {
+    if (payment.charge_id !== chargeId || payment.amount_cents !== amountCents || payment.paid_at !== paidAt || payment.method !== paymentMethod || (payment.notes || null) !== notes) {
+      throw new FinanceError("Esta chave já foi usada em outro registro de pagamento.", 409);
+    }
+    return { id: payment.id, chargeId, message: "Pagamento já registrado.", idempotent: true };
+  };
+  const prior: any = await db().prepare(`SELECT id,charge_id,amount_cents,paid_at,method,notes FROM financial_payments WHERE scope_id=? AND idempotency_key=?`).bind(FINANCIAL_SCOPE, idempotencyKey).first();
+  if (prior) return replay(prior);
   const charge: any = await db().prepare(`SELECT c.*,COALESCE(SUM(CASE WHEN p.status='COMPLETED' THEN p.amount_cents ELSE 0 END),0) paid_cents FROM financial_charges c LEFT JOIN financial_payments p ON p.charge_id=c.id WHERE c.id=? AND c.scope_id=? GROUP BY c.id`).bind(chargeId, FINANCIAL_SCOPE).first();
   if (!charge) throw new FinanceError("Cobrança não encontrada.", 404);
   if (["CANCELLED", "EXEMPT"].includes(charge.status)) throw new FinanceError("Esta cobrança não aceita pagamentos.", 409);
-  const amountCents = cents(payload.amountCents), remaining = Number(charge.amount_cents) - Number(charge.paid_cents || 0);
+  const remaining = Number(charge.amount_cents) - Number(charge.paid_cents || 0);
   if (amountCents > remaining) throw new FinanceError("O pagamento não pode ser maior que o valor restante.", 409);
-  const paidAt = occurredAt(payload.paidAt, "data de pagamento"), paymentMethod = method(payload.method), notes = text(payload.notes, "observação", 1000, false);
+  const expected = payload.expectedRemainingCents == null ? null : cents(payload.expectedRemainingCents, "saldo restante", true);
+  if (expected !== null && expected !== remaining) throw new FinanceError("O saldo da cobrança mudou. Confira o valor restante antes de registrar o pagamento.", 409);
   await assertCompetencesOpen(String(charge.competence), paidAt.slice(0, 7));
   const id = crypto.randomUUID(), movementId = crypto.randomUUID(), now = new Date().toISOString();
+  const months = [String(charge.competence), paidAt.slice(0, 7)];
+  const remainingBalance = `c.amount_cents - COALESCE((SELECT SUM(p.amount_cents) FROM financial_payments p WHERE p.charge_id=c.id AND p.scope_id=c.scope_id AND p.status='COMPLETED'),0)`;
   const statements = [
+    rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_charges c WHERE c.id=? AND c.scope_id=? AND c.competence=?
+      AND c.status='PENDING' AND ${remainingBalance}>=?${expected === null ? "" : ` AND ${remainingBalance}=?`})`,
+    chargeId, FINANCIAL_SCOPE, months[0], amountCents, ...(expected === null ? [] : [expected])),
     db().prepare(`INSERT INTO financial_payments (id,scope_id,charge_id,amount_cents,paid_at,method,notes,status,created_by_administrator_id,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,'COMPLETED',?,?,?)`).bind(id, FINANCIAL_SCOPE, chargeId, amountCents, paidAt, paymentMethod, notes, admin.id, idempotencyKey, now),
     db().prepare(`INSERT INTO financial_movements (id,scope_id,direction,category,description,amount_cents,occurred_at,method,player_id,charge_id,payment_id,status,created_by_administrator_id,created_at) VALUES (?,?,'IN',?,?,?,?,?,?,?,?,'ACTIVE',?,?)`).bind(movementId, FINANCIAL_SCOPE, charge.category, charge.description, amountCents, paidAt, paymentMethod, charge.player_id, chargeId, id, admin.id, now),
     db().prepare(`UPDATE financial_charges SET status=CASE WHEN (SELECT COALESCE(SUM(amount_cents),0) FROM financial_payments WHERE charge_id=? AND status='COMPLETED')>=amount_cents THEN 'PAID' ELSE 'PENDING' END,updated_at=? WHERE id=?`).bind(chargeId, now, chargeId),
     auditStatement(admin.id, "FINANCIAL_PAYMENT_REGISTERED", "financial_payment", id, { chargeId, amountCents, paidAt, method: paymentMethod, notes }),
   ];
-  try { await db().batch(statements); }
+  try { await writeFinance(statements, months); }
   catch (error: any) {
-    if (/unique|constraint/i.test(String(error?.message))) {
-      const duplicate: any = await db().prepare(`SELECT id,charge_id FROM financial_payments WHERE scope_id=? AND idempotency_key=?`).bind(FINANCIAL_SCOPE, idempotencyKey).first();
-      if (duplicate) return { id: duplicate.id, chargeId: duplicate.charge_id, message: "Pagamento já registrado.", idempotent: true };
+    if ((error instanceof FinanceError && error.status === 409) || /unique|constraint/i.test(String(error?.message))) {
+      const duplicate: any = await db().prepare(`SELECT id,charge_id,amount_cents,paid_at,method,notes FROM financial_payments WHERE scope_id=? AND idempotency_key=?`).bind(FINANCIAL_SCOPE, idempotencyKey).first();
+      if (duplicate) return replay(duplicate);
     }
     throw error;
   }
@@ -391,12 +439,13 @@ export async function reversePayment(payload: any, admin: any) {
   if (payment.status === "REVERSED") return { message: "Pagamento já estava estornado.", idempotent: true };
   await assertCompetencesOpen(String(payment.charge_competence), String(payment.paid_at).slice(0, 7));
   const now = new Date().toISOString();
-  await db().batch([
+  await writeFinance([
+    rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_payments WHERE id=? AND scope_id=? AND status='COMPLETED')`, paymentId, FINANCIAL_SCOPE),
     db().prepare(`UPDATE financial_payments SET status='REVERSED',reversed_at=?,reversed_by_administrator_id=?,reversal_reason=? WHERE id=? AND status='COMPLETED'`).bind(now, admin.id, reason, paymentId),
     db().prepare(`UPDATE financial_movements SET status='REVERSED' WHERE payment_id=?`).bind(paymentId),
     db().prepare(`UPDATE financial_charges SET status=CASE WHEN (SELECT COALESCE(SUM(amount_cents),0) FROM financial_payments WHERE charge_id=? AND status='COMPLETED' AND id<>?)>=amount_cents THEN 'PAID' ELSE 'PENDING' END,updated_at=? WHERE id=?`).bind(payment.charge_id, paymentId, now, payment.charge_id),
     auditStatement(admin.id, "FINANCIAL_PAYMENT_REVERSED", "financial_payment", paymentId, { status: "REVERSED", reason }, payment),
-  ]);
+  ], [String(payment.charge_competence), String(payment.paid_at).slice(0, 7)]);
   return { message: "Pagamento estornado e caixa atualizado." };
 }
 
@@ -409,7 +458,9 @@ export async function cancelCharge(payload: any, admin: any) {
   await assertCompetencesOpen(String(charge.competence));
   if (charge.has_payment) throw new FinanceError("Estorne os pagamentos antes de cancelar a cobrança.", 409);
   const now = new Date().toISOString();
-  await db().batch([db().prepare(`UPDATE financial_charges SET status='CANCELLED',cancelled_at=?,cancelled_by_administrator_id=?,cancellation_reason=?,updated_at=? WHERE id=?`).bind(now, admin.id, reason, now, id), auditStatement(admin.id, "FINANCIAL_CHARGE_CANCELLED", "financial_charge", id, { status: "CANCELLED", reason }, charge)]);
+  await writeFinance([
+    rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_charges c WHERE c.id=? AND c.scope_id=? AND c.status=? AND c.competence=? AND NOT EXISTS (SELECT 1 FROM financial_payments p WHERE p.charge_id=c.id AND p.status='COMPLETED'))`, id, FINANCIAL_SCOPE, charge.status, charge.competence),
+    db().prepare(`UPDATE financial_charges SET status='CANCELLED',cancelled_at=?,cancelled_by_administrator_id=?,cancellation_reason=?,updated_at=? WHERE id=?`).bind(now, admin.id, reason, now, id), auditStatement(admin.id, "FINANCIAL_CHARGE_CANCELLED", "financial_charge", id, { status: "CANCELLED", reason }, charge)], [String(charge.competence)]);
   return { message: "Cobrança cancelada sem excluir o histórico." };
 }
 
@@ -417,10 +468,13 @@ export async function toggleChargeExemption(payload: any, admin: any) {
   await ensureDb();
   const id = String(payload.chargeId || ""), charge: any = await db().prepare(`SELECT c.*,EXISTS(SELECT 1 FROM financial_payments p WHERE p.charge_id=c.id AND p.status='COMPLETED') has_payment FROM financial_charges c WHERE c.id=? AND c.scope_id=?`).bind(id, FINANCIAL_SCOPE).first();
   if (!charge) throw new FinanceError("Cobrança não encontrada.", 404);
+  if (payload.expectedStatus && payload.expectedStatus !== charge.status) throw new FinanceError("A situação da cobrança mudou. Atualize a consulta antes de alterar a isenção.", 409);
   if (charge.status === "CANCELLED" || charge.has_payment) throw new FinanceError("Cobranças canceladas ou com pagamento não podem ser isentadas.", 409);
   await assertCompetencesOpen(String(charge.competence));
   const next = charge.status === "EXEMPT" ? "PENDING" : "EXEMPT", now = new Date().toISOString();
-  await db().batch([db().prepare(`UPDATE financial_charges SET status=?,updated_at=? WHERE id=?`).bind(next, now, id), auditStatement(admin.id, next === "EXEMPT" ? "FINANCIAL_CHARGE_EXEMPTED" : "FINANCIAL_CHARGE_EXEMPTION_REMOVED", "financial_charge", id, { status: next }, charge)]);
+  await writeFinance([
+    rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_charges c WHERE c.id=? AND c.scope_id=? AND c.status=? AND c.competence=? AND NOT EXISTS (SELECT 1 FROM financial_payments p WHERE p.charge_id=c.id AND p.status='COMPLETED'))`, id, FINANCIAL_SCOPE, charge.status, charge.competence),
+    db().prepare(`UPDATE financial_charges SET status=?,updated_at=? WHERE id=?`).bind(next, now, id), auditStatement(admin.id, next === "EXEMPT" ? "FINANCIAL_CHARGE_EXEMPTED" : "FINANCIAL_CHARGE_EXEMPTION_REMOVED", "financial_charge", id, { status: next }, charge)], [String(charge.competence)]);
   return { message: next === "EXEMPT" ? "Jogador isentado nesta cobrança." : "Isenção removida." };
 }
 
@@ -446,7 +500,10 @@ export async function createExpense(payload: any, admin: any) {
   const data = { type, playerId, matchId, description, category, amountCents: cents(payload.amountCents), competence: normalizeCompetence(payload.competence), dueDate: dateOnly(payload.dueDate, "data de vencimento"), supplier: text(payload.supplier, "fornecedor", 180, false), notes: text(payload.notes, "observação", 1000, false) };
   await assertCompetencesOpen(data.competence);
   try {
-    await db().batch([db().prepare(`INSERT INTO financial_expenses (id,scope_id,type,player_id,match_id,description,category,amount_cents,competence,due_date,status,supplier,notes,created_by_administrator_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'PENDING',?,?,?,?,?)`).bind(id, FINANCIAL_SCOPE, type, playerId, matchId, data.description, category, data.amountCents, data.competence, data.dueDate, data.supplier, data.notes, admin.id, now, now), auditStatement(admin.id, "FINANCIAL_EXPENSE_CREATED", "financial_expense", id, data)]);
+    await writeFinance([
+      db().prepare(`INSERT INTO financial_expenses (id,scope_id,type,player_id,match_id,description,category,amount_cents,competence,due_date,status,supplier,notes,created_by_administrator_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'PENDING',?,?,?,?,?)`).bind(id, FINANCIAL_SCOPE, type, playerId, matchId, data.description, category, data.amountCents, data.competence, data.dueDate, data.supplier, data.notes, admin.id, now, now),
+      auditStatement(admin.id, "FINANCIAL_EXPENSE_CREATED", "financial_expense", id, data),
+    ], [data.competence]);
   } catch (error: any) {
     if (type === "GOALKEEPER_SINGLE_MATCH" && /unique|constraint/i.test(String(error?.message || error))) throw new FinanceError("Este goleiro já possui uma despesa vinculada a esta partida.", 409);
     throw error;
@@ -478,34 +535,52 @@ export async function payExpense(payload: any, admin: any) {
   const expenseId = String(payload.expenseId || ""), idempotencyKey = uniqueKey(payload.idempotencyKey);
   const expense: any = await db().prepare(`SELECT * FROM financial_expenses WHERE id=? AND scope_id=?`).bind(expenseId, FINANCIAL_SCOPE).first();
   if (!expense) throw new FinanceError("Despesa não encontrada.", 404);
+  const paidAt = occurredAt(payload.paidAt, "data do pagamento"), paymentMethod = method(payload.method);
+  const previousPayment = async () => {
+    const movement: any = await db().prepare(`SELECT expense_id,status,occurred_at,method FROM financial_movements WHERE scope_id=? AND payment_idempotency_key=?`).bind(FINANCIAL_SCOPE, idempotencyKey).first();
+    if (!movement) return null;
+    if (movement.expense_id !== expenseId || movement.occurred_at !== paidAt || movement.method !== paymentMethod) {
+      throw new FinanceError("Esta chave já foi usada em outro pagamento de despesa.", 409);
+    }
+    return { message: movement.status === "REVERSED" ? "Esta operação de pagamento foi estornada anteriormente." : "Despesa já estava paga.", idempotent: true };
+  };
+  const prior = await previousPayment();
+  if (prior) return prior;
   if (expense.status === "PAID") return { message: "Despesa já estava paga.", idempotent: true };
   if (expense.status === "CANCELLED") throw new FinanceError("Uma despesa cancelada não pode ser paga.", 409);
   if (expense.payment_idempotency_key === idempotencyKey) return { message: "Esta operação de pagamento foi estornada anteriormente.", idempotent: true };
-  const paidAt = occurredAt(payload.paidAt, "data do pagamento"), paymentMethod = method(payload.method), now = new Date().toISOString(), movementId = crypto.randomUUID();
   await assertCompetencesOpen(String(expense.competence), paidAt.slice(0, 7));
+  const now = new Date().toISOString(), movementId = crypto.randomUUID();
   try {
-    await db().batch([
+    await writeFinance([
+      rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_expenses WHERE id=? AND scope_id=? AND competence=? AND status='PENDING' AND payment_idempotency_key IS ?)`, expenseId, FINANCIAL_SCOPE, expense.competence, expense.payment_idempotency_key),
       db().prepare(`UPDATE financial_expenses SET status='PAID',paid_at=?,method=?,paid_by_administrator_id=?,payment_idempotency_key=?,updated_at=? WHERE id=? AND status='PENDING'`).bind(paidAt, paymentMethod, admin.id, idempotencyKey, now, expenseId),
-      db().prepare(`INSERT INTO financial_movements (id,scope_id,direction,category,description,amount_cents,occurred_at,method,player_id,expense_id,status,created_by_administrator_id,created_at) VALUES (?,?,'OUT',?,?,?,?,?,?,?,'ACTIVE',?,?)`).bind(movementId, FINANCIAL_SCOPE, expense.category, expense.description, expense.amount_cents, paidAt, paymentMethod, expense.player_id, expenseId, admin.id, now),
+      db().prepare(`INSERT INTO financial_movements (id,scope_id,direction,category,description,amount_cents,occurred_at,method,player_id,expense_id,status,created_by_administrator_id,created_at,payment_idempotency_key) VALUES (?,?,'OUT',?,?,?,?,?,?,?,'ACTIVE',?,?,?)`).bind(movementId, FINANCIAL_SCOPE, expense.category, expense.description, expense.amount_cents, paidAt, paymentMethod, expense.player_id, expenseId, admin.id, now, idempotencyKey),
       auditStatement(admin.id, "FINANCIAL_EXPENSE_PAID", "financial_expense", expenseId, { status: "PAID", paidAt, method: paymentMethod }, expense),
-    ]);
-  } catch (error: any) { if (/unique|constraint/i.test(String(error?.message))) return { message: "Despesa já estava paga.", idempotent: true }; throw error; }
+    ], [String(expense.competence), paidAt.slice(0, 7)]);
+  } catch (error) {
+    const replay = await previousPayment();
+    if (replay) return replay;
+    throw error;
+  }
   return { message: "Pagamento da despesa registrado." };
 }
 
 export async function reverseExpensePayment(payload: any, admin: any) {
   await ensureDb();
   const id = String(payload.expenseId || ""), reason = text(payload.reason, "motivo", 500);
-  const expense: any = await db().prepare(`SELECT e.*,(SELECT occurred_at FROM financial_movements m WHERE m.expense_id=e.id AND m.status='ACTIVE' LIMIT 1) movement_occurred_at FROM financial_expenses e WHERE e.id=? AND e.scope_id=?`).bind(id, FINANCIAL_SCOPE).first();
+  const expense: any = await db().prepare(`SELECT e.*,(SELECT id FROM financial_movements m WHERE m.expense_id=e.id AND m.status='ACTIVE' LIMIT 1) movement_id,(SELECT occurred_at FROM financial_movements m WHERE m.expense_id=e.id AND m.status='ACTIVE' LIMIT 1) movement_occurred_at FROM financial_expenses e WHERE e.id=? AND e.scope_id=?`).bind(id, FINANCIAL_SCOPE).first();
   if (!expense) throw new FinanceError("Despesa não encontrada.", 404);
   if (expense.status !== "PAID") return { message: "A despesa não possui pagamento ativo.", idempotent: true };
+  if (payload.movementId && payload.movementId !== expense.movement_id) throw new FinanceError("O pagamento da despesa mudou. Confira a movimentação antes de estornar.", 409);
   await assertCompetencesOpen(String(expense.competence), String(expense.movement_occurred_at || expense.paid_at).slice(0, 7));
   const now = new Date().toISOString();
-  await db().batch([
+  await writeFinance([
+    rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_expenses WHERE id=? AND scope_id=? AND status='PAID' AND payment_idempotency_key IS ?)`, id, FINANCIAL_SCOPE, expense.payment_idempotency_key),
     db().prepare(`UPDATE financial_expenses SET status='PENDING',updated_at=? WHERE id=? AND status='PAID'`).bind(now, id),
     db().prepare(`UPDATE financial_movements SET status='REVERSED' WHERE expense_id=? AND status='ACTIVE'`).bind(id),
     auditStatement(admin.id, "FINANCIAL_EXPENSE_PAYMENT_REVERSED", "financial_expense", id, { status: "PENDING", reason }, expense),
-  ]);
+  ], [String(expense.competence), String(expense.movement_occurred_at || expense.paid_at).slice(0, 7)]);
   return { message: "Pagamento da despesa estornado e caixa atualizado." };
 }
 
@@ -518,7 +593,9 @@ export async function cancelExpense(payload: any, admin: any) {
   await assertCompetencesOpen(String(expense.competence));
   if (expense.status === "PAID") throw new FinanceError("Uma despesa paga exige estorno antes do cancelamento.", 409);
   const now = new Date().toISOString();
-  await db().batch([db().prepare(`UPDATE financial_expenses SET status='CANCELLED',cancelled_at=?,cancelled_by_administrator_id=?,cancellation_reason=?,updated_at=? WHERE id=?`).bind(now, admin.id, reason, now, id), auditStatement(admin.id, "FINANCIAL_EXPENSE_CANCELLED", "financial_expense", id, { status: "CANCELLED", reason }, expense)]);
+  await writeFinance([
+    rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_expenses WHERE id=? AND scope_id=? AND status='PENDING')`, id, FINANCIAL_SCOPE),
+    db().prepare(`UPDATE financial_expenses SET status='CANCELLED',cancelled_at=?,cancelled_by_administrator_id=?,cancellation_reason=?,updated_at=? WHERE id=?`).bind(now, admin.id, reason, now, id), auditStatement(admin.id, "FINANCIAL_EXPENSE_CANCELLED", "financial_expense", id, { status: "CANCELLED", reason }, expense)], [String(expense.competence)]);
   return { message: "Despesa cancelada sem excluir o histórico." };
 }
 
@@ -538,7 +615,7 @@ export async function createRecurringExpense(payload: any, admin: any) {
       auditStatement(admin.id, "FINANCIAL_RECURRING_EXPENSE_GENERATED", "financial_expense", expenseId, { competence, recurringExpenseId: id }),
     );
   }
-  await db().batch(statements);
+  await writeFinance(statements, shouldGenerate && competence ? [competence] : []);
   return { id, message: shouldGenerate ? "Despesa recorrente configurada e lançamento da competência gerado." : `Despesa recorrente configurada. Os lançamentos começam em ${competenceLabel(startsAt)}.` };
 }
 
@@ -549,7 +626,7 @@ export async function generateRecurringExpenses(payload: any, admin: any) {
   return { message: created ? `${created} despesas recorrentes geradas.` : "As despesas recorrentes desta competência já estão atualizadas.", created };
 }
 
-async function syncRecurringExpenses(competence: string, admin: any, skipClosed: boolean) {
+async function syncRecurringExpenses(competence: string, admin: any, skipClosed: boolean, retry = true) {
   const closure = await db().prepare(`SELECT id FROM financial_monthly_closures WHERE scope_id=? AND competence=?`).bind(FINANCIAL_SCOPE, competence).first();
   if (closure) {
     if (skipClosed) return 0;
@@ -570,10 +647,18 @@ async function syncRecurringExpenses(competence: string, admin: any, skipClosed:
   const now = new Date().toISOString(), ids: string[] = [], statements: any[] = [];
   for (const row of eligibleRows as any[]) {
     const id = crypto.randomUUID(); ids.push(id);
+    statements.push(rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_recurring_expenses WHERE id=? AND scope_id=? AND active=1)`, row.id, FINANCIAL_SCOPE));
     statements.push(db().prepare(`INSERT INTO financial_expenses (id,scope_id,recurring_expense_id,description,category,amount_cents,competence,due_date,status,supplier,notes,created_by_administrator_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,'PENDING',?,?,?,?,?)`).bind(id, FINANCIAL_SCOPE, row.id, row.description, row.category, row.amount_cents, competence, dueDateFor(competence, Number(row.due_day)), row.supplier, row.notes, admin.id, now, now));
   }
   statements.push(auditStatement(admin.id, "FINANCIAL_RECURRING_EXPENSES_GENERATED", "financial_expense_batch", competence, { competence, expenseIds: ids }));
-  await db().batch(statements);
+  try {
+    await writeFinance(statements, [competence]);
+  } catch (error) {
+    if (retry && ((error instanceof FinanceError && error.status === 409) || /UNIQUE constraint/i.test(String(error)))) {
+      return syncRecurringExpenses(competence, admin, skipClosed, false);
+    }
+    throw error;
+  }
   return ids.length;
 }
 
@@ -595,12 +680,12 @@ export async function cancelRecurringExpense(payload: any, admin: any) {
   ];
   for (const expense of futurePending.results as any[]) {
     statements.push(
-      db().prepare(`UPDATE financial_expenses SET status='CANCELLED',cancelled_at=?,cancelled_by_administrator_id=?,cancellation_reason='Configuração recorrente cancelada',updated_at=? WHERE id=? AND status='PENDING'`).bind(now, admin.id, now, expense.id),
+      db().prepare(`UPDATE financial_expenses SET status='CANCELLED',cancelled_at=?,cancelled_by_administrator_id=?,cancellation_reason='Configuração recorrente cancelada',updated_at=? WHERE id=? AND status='PENDING' AND NOT EXISTS (SELECT 1 FROM financial_monthly_closures c WHERE c.scope_id=financial_expenses.scope_id AND c.competence=financial_expenses.competence)`).bind(now, admin.id, now, expense.id),
       auditStatement(admin.id, "FINANCIAL_EXPENSE_CANCELLED", "financial_expense", String(expense.id), { status: "CANCELLED", reason: "Configuração recorrente cancelada" }, expense),
     );
   }
   statements.push(auditStatement(admin.id, "FINANCIAL_RECURRING_EXPENSE_CANCELLED", "financial_recurring_expense", id, { active: false, cancelledFutureExpenses: futurePending.results.length }, recurring));
-  await db().batch(statements);
+  await writeFinance(statements, futurePending.results.map((expense: any) => String(expense.competence)));
   const count = futurePending.results.length;
   return { message: count ? `Configuração recorrente cancelada e ${count} ${count === 1 ? "lançamento futuro pendente foi cancelado" : "lançamentos futuros pendentes foram cancelados"}.` : "Configuração recorrente cancelada. Não havia lançamentos futuros pendentes.", cancelledFutureExpenses: count };
 }
@@ -610,9 +695,26 @@ export async function closeMonth(payload: any, admin: any) {
   const competence = normalizeCompetence(payload.competence);
   const existing: any = await db().prepare(`SELECT id FROM financial_monthly_closures WHERE scope_id=? AND competence=?`).bind(FINANCIAL_SCOPE, competence).first();
   if (existing) return { id: existing.id, message: "Esta competência já foi fechada.", idempotent: true };
+  await syncRecurringExpenses(competence, admin, true);
+  const ledgerVersion = `SELECT COALESCE(MAX(rowid),0) AS version FROM audit_logs WHERE entity_type GLOB 'financial_*'`;
+  const version = Number(await db().prepare(ledgerVersion).first("version"));
   const view: any = await loadFinance(competence, admin, false, true), id = crypto.randomUUID(), now = new Date().toISOString();
   const snapshot = { competence, summary: view.summary, monthlyPlayers: view.charges.filter((item: any) => item.type === "MONTHLY_FEE").length };
-  await db().batch([db().prepare(`INSERT INTO financial_monthly_closures (id,scope_id,competence,snapshot,closed_by_administrator_id,closed_at) VALUES (?,?,?,?,?,?)`).bind(id, FINANCIAL_SCOPE, competence, JSON.stringify(snapshot), admin.id, now), auditStatement(admin.id, "FINANCIAL_MONTH_CLOSED", "financial_monthly_closure", id, snapshot)]);
+  if (payload.expectedSummary && JSON.stringify(comparableClosure(payload.expectedSummary, payload.expectedMonthlyPlayers))
+    !== JSON.stringify(comparableClosure(snapshot.summary, snapshot.monthlyPlayers))) {
+    throw new FinanceError("Os valores da competência mudaram. Confira a nova prévia antes de registrar o fechamento.", 409);
+  }
+  try {
+    await writeFinance([
+      rejectFinanceWrite(`(${ledgerVersion})<>?`, version),
+      db().prepare(`INSERT INTO financial_monthly_closures (id,scope_id,competence,snapshot,closed_by_administrator_id,closed_at) VALUES (?,?,?,?,?,?)`).bind(id, FINANCIAL_SCOPE, competence, JSON.stringify(snapshot), admin.id, now),
+      auditStatement(admin.id, "FINANCIAL_MONTH_CLOSED", "financial_monthly_closure", id, snapshot),
+    ], [competence]);
+  } catch (error) {
+    const closed: any = await db().prepare(`SELECT id FROM financial_monthly_closures WHERE scope_id=? AND competence=?`).bind(FINANCIAL_SCOPE, competence).first();
+    if (closed) return { id: closed.id, message: "Esta competência já foi fechada.", idempotent: true };
+    throw error;
+  }
   return { id, message: "Fechamento mensal registrado." };
 }
 
@@ -621,8 +723,10 @@ export async function reopenMonth(payload: any, admin: any) {
   const competence = normalizeCompetence(payload.competence);
   const closure: any = await db().prepare(`SELECT * FROM financial_monthly_closures WHERE scope_id=? AND competence=?`).bind(FINANCIAL_SCOPE, competence).first();
   if (!closure) return { message: "A competência já está aberta.", idempotent: true };
+  if (payload.closureId && payload.closureId !== closure.id) throw new FinanceError("O fechamento mudou. Confira os valores antes de reabrir.", 409);
   const previous = { competence, snapshot: JSON.parse(closure.snapshot), closedAt: closure.closed_at, closedByAdministratorId: closure.closed_by_administrator_id };
-  await db().batch([
+  await writeFinance([
+    rejectFinanceWrite(`NOT EXISTS (SELECT 1 FROM financial_monthly_closures WHERE id=? AND scope_id=?)`, closure.id, FINANCIAL_SCOPE),
     db().prepare(`DELETE FROM financial_monthly_closures WHERE id=? AND scope_id=?`).bind(closure.id, FINANCIAL_SCOPE),
     auditStatement(admin.id, "FINANCIAL_MONTH_REOPENED", "financial_monthly_closure", closure.id, { competence, status: "OPEN" }, previous),
   ]);

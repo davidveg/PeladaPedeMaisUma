@@ -5,17 +5,19 @@ import { Alert, Pressable, SectionList, StyleSheet, Text, View } from "react-nat
 import { apiFetch, jsonMutation } from "@/api";
 import { useAuth } from "@/auth";
 import { Button, Card, ErrorState, Header, Screen } from "@/components";
-import { colors } from "@/theme";
 import type { MatchListPayload, MatchPlayer, ScheduledMatch } from "@/types";
 import { shareText } from "@/sharing";
 import { hasAnyPermission, hasPermission, MODERATOR_PERMISSIONS } from "@/moderator-permissions";
-import { useMobileBranding } from "@/branding";
+import { useMobileBranding, useThemedStyles, useThemeColors } from "@/branding";
+import { type Appearance, type MobilePalette } from "@/theme";
 import { Select } from "@/statistics-ui";
 import { replacementPlayerOptions } from "@/post-separation-replacement";
 
 type PlayerSection = { key: "goalkeepers" | "monthly" | "guests"; title: string; description: string; data: MatchPlayer[] };
 
 export default function MatchAttendance({ id, topContent }: { id: string; topContent?: ReactNode }) {
+  const styles = useThemedStyles(createStyles);
+  const colors = useThemeColors();
   const { account } = useAuth(), router = useRouter(), client = useQueryClient();
   const { config } = useMobileBranding();
   const canManageMatches = hasPermission(account, MODERATOR_PERMISSIONS.MATCHES_MANAGE);
@@ -84,6 +86,7 @@ export default function MatchAttendance({ id, topContent }: { id: string; topCon
   /></Screen>;
 }
 function ClosedMatchReplacement({ match, players, teamBlueName, teamYellowName, onChanged }: { match: ScheduledMatch; players: MatchPlayer[]; teamBlueName: string; teamYellowName: string; onChanged(): Promise<void> }) {
+  const styles = useThemedStyles(createStyles);
   const [outgoingPlayerId, setOutgoingPlayerId] = useState(""), [incomingPlayerId, setIncomingPlayerId] = useState("");
   const options = replacementPlayerOptions(match, players, teamBlueName, teamYellowName);
   const mutation = useMutation({
@@ -114,13 +117,14 @@ function ClosedMatchReplacement({ match, players, teamBlueName, teamYellowName, 
     <Button title="Confirmar troca" busy={mutation.isPending} disabled={!outgoingPlayerId || !incomingPlayerId || !options.incoming.length} onPress={confirm}/>
   </Card>;
 }
-function Count({ value, label, color }: { value: number; label: string; color: string }) { return <View style={styles.count}><Text style={[styles.countValue, { color }]}>{value}</Text><Text style={styles.countLabel}>{label}</Text></View>; }
-function Roster({ item }: { item: ScheduledMatch }) { return <Card style={styles.roster}><Text style={styles.rosterTitle}>Presentes</Text><Text style={styles.names}>{item.attendance.filter(row => row.status === "PRESENT").map(row => row.playerName).join(", ") || "Ninguém ainda"}</Text>{item.guestPreconfirmation?.enabled ? <><Text style={[styles.rosterTitle, styles.waitingTitle]}>Lista de espera</Text><Text style={styles.names}>{item.preconfirmedGuests?.map(row => row.playerName).join(", ") || "Ninguém aguardando"}</Text></> : null}<Text style={[styles.rosterTitle, { marginTop: 12 }]}>Ausentes</Text><Text style={styles.names}>{item.attendance.filter(row => row.status === "ABSENT").map(row => row.playerName).join(", ") || "Ninguém ainda"}</Text></Card>; }
+function Count({ value, label, color }: { value: number; label: string; color: string }) { const styles = useThemedStyles(createStyles); return <View style={styles.count}><Text style={[styles.countValue, { color }]}>{value}</Text><Text style={styles.countLabel}>{label}</Text></View>; }
+function Roster({ item }: { item: ScheduledMatch }) { const styles = useThemedStyles(createStyles); return <Card style={styles.roster}><Text style={styles.rosterTitle}>Presentes</Text><Text style={styles.names}>{item.attendance.filter(row => row.status === "PRESENT").map(row => row.playerName).join(", ") || "Ninguém ainda"}</Text>{item.guestPreconfirmation?.enabled ? <><Text style={[styles.rosterTitle, styles.waitingTitle]}>Lista de espera</Text><Text style={styles.names}>{item.preconfirmedGuests?.map(row => row.playerName).join(", ") || "Ninguém aguardando"}</Text></> : null}<Text style={[styles.rosterTitle, { marginTop: 12 }]}>Ausentes</Text><Text style={styles.names}>{item.attendance.filter(row => row.status === "ABSENT").map(row => row.playerName).join(", ") || "Ninguém ainda"}</Text></Card>; }
 function MobileWeather({ weather }: { weather?: ScheduledMatch["weather"] }) {
+  const styles = useThemedStyles(createStyles);
   if (!weather) return <Card style={styles.weather}><Text style={styles.weatherTitle}>🌤️ Previsão do tempo</Text><Text style={styles.weatherHelp}>Aguardando atualização do servidor.</Text></Card>;
   if (weather.status !== "AVAILABLE") return <Card style={styles.weather}><Text style={styles.weatherTitle}>🌤️ Previsão do tempo</Text><Text style={styles.weatherHelp}>{weather.message || "Previsão indisponível."}</Text></Card>;
   const temperature = weather.temperatureMin === weather.temperatureMax ? `${weather.temperatureMin} °C` : `${weather.temperatureMin}–${weather.temperatureMax} °C`;
-  return <Card style={styles.weather}><Text style={styles.weatherTitle}>{weather.icon || "🌤️"} {weather.description} · {temperature}</Text><View style={styles.weatherMetrics}><Text>💧 {weather.precipitationProbability ?? 0}% chuva</Text><Text>💨 {weather.windSpeed ?? 0} km/h</Text><Text>🌧️ {weather.precipitation ?? 0} mm</Text></View>{weather.usedDefaultLocation ? <Text style={styles.weatherWarning}>Local não encontrado; previsão pelo endereço padrão.</Text> : null}<Text style={styles.weatherHelp}>Previsão para 2 horas · atualizada {new Date(weather.fetchedAt).toLocaleString("pt-BR")} · {weather.source || "Serviço meteorológico"}</Text></Card>;
+  return <Card style={styles.weather}><Text style={styles.weatherTitle}>{weather.icon || "🌤️"} {weather.description} · {temperature}</Text><View style={styles.weatherMetrics}><Text style={styles.weatherMetric}>💧 {weather.precipitationProbability ?? 0}% chuva</Text><Text style={styles.weatherMetric}>💨 {weather.windSpeed ?? 0} km/h</Text><Text style={styles.weatherMetric}>🌧️ {weather.precipitation ?? 0} mm</Text></View>{weather.usedDefaultLocation ? <Text style={styles.weatherWarning}>Local não encontrado; previsão pelo endereço padrão.</Text> : null}<Text style={styles.weatherHelp}>Previsão para 2 horas · atualizada {new Date(weather.fetchedAt).toLocaleString("pt-BR")} · {weather.source || "Serviço meteorológico"}</Text></Card>;
 }
 function dateTime(value: string) { return new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value)); }
 function compareAdministrativePlayerNames(left: MatchPlayer, right: MatchPlayer) {
@@ -135,18 +139,18 @@ function administrativePlayerSections(players: MatchPlayer[]): PlayerSection[] {
     { key: "guests", title: "Jogadores convidados", description: "Jogadores de linha", data: players.filter(player => !isGoalkeeper(player) && player.type === "guest").sort(compareAdministrativePlayerNames) },
   ].filter(section => section.data.length > 0) as PlayerSection[];
 }
-const styles = StyleSheet.create({
-  content: { padding: 20, gap: 12 }, hubHeader: { marginHorizontal: -20, marginTop: -20 }, info: { gap: 8 }, date: { color: colors.text, fontSize: 17, fontWeight: "900" }, location: { color: colors.muted }, deadline: { color: colors.yellow, fontWeight: "800" },
-  weather: { gap: 8, marginTop: 14, marginBottom: 14, backgroundColor: "#F2F7F4" }, weatherTitle: { color: colors.text, fontSize: 17, fontWeight: "900" }, weatherMetrics: { flexDirection: "row", flexWrap: "wrap", gap: 12 }, weatherHelp: { color: colors.muted, fontSize: 11, lineHeight: 16 }, weatherWarning: { color: colors.yellow, fontSize: 11, fontWeight: "800" },
-  counts: { flexDirection: "row", gap: 8, marginTop: 6 }, count: { flex: 1, padding: 10, borderRadius: 12, backgroundColor: "#F2F5F3", alignItems: "center" }, countValue: { fontSize: 24, fontWeight: "900" }, countLabel: { color: colors.muted, fontSize: 10 },
+const createStyles = (colors: MobilePalette, appearance: Appearance) => StyleSheet.create({
+  content: { padding: 20, gap: 12 }, hubHeader: { marginHorizontal: -20, marginTop: -20 }, info: { gap: 8 }, date: { color: colors.text, fontSize: 17, fontWeight: "900" }, location: { color: colors.muted }, deadline: { color: (appearance === "dark" ? colors.warning : colors.yellow), fontWeight: "800" },
+  weather: { gap: 8, marginTop: 14, marginBottom: 14, backgroundColor: (appearance === "dark" ? colors.surface : "#F2F7F4") }, weatherTitle: { color: colors.text, fontSize: 17, fontWeight: "900" }, weatherMetrics: { flexDirection: "row", flexWrap: "wrap", gap: 12 }, weatherMetric: { color: colors.text }, weatherHelp: { color: colors.muted, fontSize: 11, lineHeight: 16 }, weatherWarning: { color: colors.yellow, fontSize: 11, fontWeight: "800" },
+  counts: { flexDirection: "row", gap: 8, marginTop: 6 }, count: { flex: 1, padding: 10, borderRadius: 12, backgroundColor: (appearance === "dark" ? colors.surface : "#F2F5F3"), alignItems: "center" }, countValue: { fontSize: 24, fontWeight: "900" }, countLabel: { color: colors.muted, fontSize: 10 },
   answer: { gap: 10 }, answerTitle: { color: colors.text, fontSize: 18, fontWeight: "900" }, help: { color: colors.muted }, buttons: { gap: 8 }, warning: { color: colors.danger, fontWeight: "700" },
-  roster: { marginTop: 12 }, rosterTitle: { color: colors.green, fontWeight: "900" }, waitingTitle: { color: colors.yellow, marginTop: 12 }, names: { color: colors.muted, lineHeight: 20, marginTop: 5 }, adminTitle: { color: colors.green, fontSize: 18, fontWeight: "900", marginTop: 10 },
-  sectionHeader: { minHeight: 54, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 11, backgroundColor: "#EEF5F1", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }, sectionTitle: { color: colors.green, fontSize: 12, fontWeight: "900" }, sectionDescription: { color: colors.muted, fontSize: 9, marginTop: 2 }, sectionCount: { minWidth: 28, height: 28, paddingHorizontal: 7, borderRadius: 99, backgroundColor: "#DCEBE3", color: colors.green, textAlign: "center", textAlignVertical: "center", fontSize: 11, fontWeight: "900" },
-  goalkeeperHeader: { backgroundColor: "#EDF4F7" }, goalkeeperHeaderText: { color: "#315D6F" }, goalkeeperCount: { backgroundColor: "#DCE9EF", color: "#315D6F" }, guestHeader: { backgroundColor: "#FFF7DC" }, guestHeaderText: { color: "#795B08" }, guestCount: { backgroundColor: "#F3E2A5", color: "#795B08" },
-  player: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12 },
+  roster: { marginTop: 12 }, rosterTitle: { color: colors.green, fontWeight: "900" }, waitingTitle: { color: (appearance === "dark" ? colors.warning : colors.yellow), marginTop: 12 }, names: { color: colors.muted, lineHeight: 20, marginTop: 5 }, adminTitle: { color: colors.green, fontSize: 18, fontWeight: "900", marginTop: 10 },
+  sectionHeader: { minHeight: 54, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 11, backgroundColor: (appearance === "dark" ? colors.surface : "#EEF5F1"), flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }, sectionTitle: { color: colors.green, fontSize: 12, fontWeight: "900" }, sectionDescription: { color: colors.muted, fontSize: 9, marginTop: 2 }, sectionCount: { minWidth: 28, height: 28, paddingHorizontal: 7, borderRadius: 99, backgroundColor: (appearance === "dark" ? colors.selectedSoft : "#DCEBE3"), color: colors.green, textAlign: "center", textAlignVertical: "center", fontSize: 11, fontWeight: "900" },
+  goalkeeperHeader: { backgroundColor: (appearance === "dark" ? colors.infoSoft : "#EDF4F7") }, goalkeeperHeaderText: { color: (appearance === "dark" ? colors.info : "#315D6F") }, goalkeeperCount: { backgroundColor: (appearance === "dark" ? colors.infoSoft : "#DCE9EF"), color: (appearance === "dark" ? colors.info : "#315D6F") }, guestHeader: { backgroundColor: (appearance === "dark" ? colors.warningSoft : "#FFF7DC") }, guestHeaderText: { color: (appearance === "dark" ? colors.warning : "#795B08") }, guestCount: { backgroundColor: (appearance === "dark" ? colors.warningSoft : "#F3E2A5"), color: (appearance === "dark" ? colors.warning : "#795B08") },
+  player: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: (appearance === "dark" ? colors.card : "#fff"), borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12 },
   playerName: { color: colors.text, fontWeight: "900" }, playerMeta: { color: colors.muted, fontSize: 11, marginTop: 3 }, smallButton: { width: 40, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 9, borderWidth: 1, borderColor: colors.border },
-  smallPresent: { backgroundColor: colors.success, borderColor: colors.success }, smallAbsent: { backgroundColor: colors.danger, borderColor: colors.danger }, smallWaiting: { backgroundColor: "#FFF7D6", borderColor: colors.yellow }, smallOnText: { color: "#fff", fontSize: 18, fontWeight: "900" }, smallPresentText: { color: colors.success, fontSize: 18, fontWeight: "900" }, smallAbsentText: { color: colors.danger, fontSize: 18, fontWeight: "900" }, smallWaitingText: { color: colors.yellow, fontSize: 16, fontWeight: "900" },
+  smallPresent: { backgroundColor: (appearance === "dark" ? colors.successSoft : colors.success), borderColor: (appearance === "dark" ? colors.successSoft : colors.success) }, smallAbsent: { backgroundColor: (appearance === "dark" ? colors.dangerSoft : colors.danger), borderColor: (appearance === "dark" ? colors.dangerSoft : colors.danger) }, smallWaiting: { backgroundColor: (appearance === "dark" ? colors.warningSoft : "#FFF7D6"), borderColor: (appearance === "dark" ? colors.warning : colors.yellow) }, smallOnText: { color: (appearance === "dark" ? colors.text : "#fff"), fontSize: 18, fontWeight: "900" }, smallPresentText: { color: colors.success, fontSize: 18, fontWeight: "900" }, smallAbsentText: { color: colors.danger, fontSize: 18, fontWeight: "900" }, smallWaitingText: { color: (appearance === "dark" ? colors.warning : colors.yellow), fontSize: 16, fontWeight: "900" },
   footer: { gap: 10, marginTop: 8 }, matchActions: { gap: 12, marginVertical: 12 }, smallDisabled: { opacity: .35 },
-  draftInfo: { gap: 8, backgroundColor: "#F2F7F4" }, draftInfoStale: { backgroundColor: colors.yellowSoft, borderColor: colors.yellow }, draftTitle: { color: colors.text, fontSize: 16, fontWeight: "900" }, draftText: { color: colors.muted, lineHeight: 19 },
+  draftInfo: { gap: 8, backgroundColor: (appearance === "dark" ? colors.surface : "#F2F7F4") }, draftInfoStale: { backgroundColor: (appearance === "dark" ? colors.warningSoft : colors.yellowSoft), borderColor: (appearance === "dark" ? colors.warning : colors.yellow) }, draftTitle: { color: colors.text, fontSize: 16, fontWeight: "900" }, draftText: { color: colors.muted, lineHeight: 19 },
   replacement: { gap: 12, marginBottom: 4 }, replacementEyebrow: { color: colors.greenLight, fontSize: 11, fontWeight: "900", letterSpacing: 1 }, replacementTitle: { color: colors.text, fontSize: 20, fontWeight: "900" }, replacementHelp: { color: colors.muted, lineHeight: 20 },
 });

@@ -8,11 +8,12 @@ import { useAuth } from "@/auth";
 import { useMobileBranding } from "@/branding";
 import { Button, ErrorState, Header, Screen, UpdatedAt } from "@/components";
 import { MomentumDetailOverlay, MonthlyHonors } from "@/statistics-awards";
-import { Chips, Loading, MatchLink, Metric, MoreList, Note, Panel, PeriodFilter, Person, RecordCard, Select, playerOptions, s } from "@/statistics-ui";
+import { Chips, Loading, MatchLink, Metric, MoreList, Note, Panel, PeriodFilter, Person, RecordCard, Select, playerOptions, useStatisticsStyles } from "@/statistics-ui";
 import { currentPeriod, fmt, sortAttendance, sortScorers, statisticsPath, type GeneralStatistics, type MonthlyStanding } from "@/statistics";
 
 export default function StatisticsScreen() {
-  const { account } = useAuth(), { palette } = useMobileBranding(), router = useRouter(), network = useNetInfo();
+  const s = useStatisticsStyles();
+  const { account } = useAuth(), { palette, appearance } = useMobileBranding(), router = useRouter(), network = useNetInfo();
   const [period, setPeriod] = useState(() => currentPeriod("month"));
   const [momentumStanding, setMomentumStanding] = useState<(MonthlyStanding & { role: string }) | null>(null);
   const [section, setSection] = useState("highlights"), [includeGuests, setIncludeGuests] = useState(false);
@@ -66,7 +67,7 @@ export default function StatisticsScreen() {
             <Button title={attendanceAscending ? "Ordem crescente ↑" : "Ordem decrescente ↓"} variant="secondary" onPress={() => setAttendanceAscending(value => !value)}/>
             <MoreList items={attendance} render={(entry, index) => <View key={entry.player.id} style={s.separator}>
               <Person rank={index + 1} player={entry.player} detail={`${entry.presences} de ${data.coverage.matches} partidas · ${fmt(entry.rate, 1, "%")}`}/>
-              <View accessible accessibilityLabel={`${fmt(entry.rate, 1, "%")} de assiduidade`} style={{ height: 6, backgroundColor: "#E4ECE6", borderRadius: 3, overflow: "hidden" }}><View style={{ width: `${Math.max(0, Math.min(100, entry.rate))}%`, height: "100%", backgroundColor: palette.green }}/></View>
+              <View accessible accessibilityLabel={`${fmt(entry.rate, 1, "%")} de assiduidade`} style={{ height: 6, backgroundColor: appearance === "dark" ? palette.surface : "#E4ECE6", borderRadius: 3, overflow: "hidden" }}><View style={{ width: `${Math.max(0, Math.min(100, entry.rate))}%`, height: "100%", backgroundColor: palette.primary }}/></View>
             </View>}/>
           </Panel>
         </>}

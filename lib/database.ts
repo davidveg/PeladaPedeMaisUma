@@ -91,6 +91,7 @@ const statements = [
   `CREATE UNIQUE INDEX IF NOT EXISTS financial_movement_expense_unique ON financial_movements(expense_id) WHERE expense_id IS NOT NULL AND status='ACTIVE'`,
   `CREATE INDEX IF NOT EXISTS financial_movement_scope_date_idx ON financial_movements(scope_id,occurred_at)`,
   `CREATE TABLE IF NOT EXISTS financial_monthly_closures (id TEXT PRIMARY KEY, scope_id TEXT NOT NULL DEFAULT 'instance:1', competence TEXT NOT NULL, snapshot TEXT NOT NULL, closed_by_administrator_id TEXT NOT NULL, closed_at TEXT NOT NULL, UNIQUE(scope_id,competence))`,
+  `CREATE TABLE IF NOT EXISTS financial_write_checks (violation INTEGER NOT NULL CONSTRAINT financial_write_conflict CHECK (violation = 0))`,
 ];
 let ready: Promise<void> | undefined;
 let readyDatabase: unknown;
@@ -307,6 +308,19 @@ export async function ensureDb() {
     if(!financialExpenseColumns.results.some((column:any)=>column.name==="player_id")) await d.prepare(`ALTER TABLE financial_expenses ADD COLUMN player_id TEXT`).run();
     if(!financialExpenseColumns.results.some((column:any)=>column.name==="match_id")) await d.prepare(`ALTER TABLE financial_expenses ADD COLUMN match_id TEXT`).run();
     await d.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS financial_expense_goalkeeper_match_unique ON financial_expenses(scope_id,match_id,player_id) WHERE type='GOALKEEPER_SINGLE_MATCH'`).run();
+    const financialMovementColumns = await d.prepare(`PRAGMA table_info(financial_movements)`).all();
+    if (!financialMovementColumns.results.some((column: any) => column.name === "payment_idempotency_key")) {
+      await d.batch([
+        d.prepare(`ALTER TABLE financial_movements ADD COLUMN payment_idempotency_key TEXT`),
+        d.prepare(`UPDATE financial_movements AS target
+          SET payment_idempotency_key = expense.payment_idempotency_key
+          FROM financial_expenses AS expense
+          WHERE expense.payment_idempotency_key IS NOT NULL
+            AND target.id = (SELECT m.id FROM financial_movements m
+              WHERE m.scope_id=expense.scope_id AND m.expense_id=expense.id ORDER BY m.rowid DESC LIMIT 1)`),
+      ]);
+    }
+    await d.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS financial_movement_expense_operation_unique ON financial_movements(scope_id,payment_idempotency_key) WHERE payment_idempotency_key IS NOT NULL`).run();
     await seed(d,now);
     logEvent("info","database_ready",{migratedPromotedFromMember,migratedMemberRole,migratedMobileRefreshGrace,migratedPlayerMarking,migratedPlayerMomentum,migratedSecondaryPosition,migratedResultMomentum,migratedVotingMomentum,migratedCareerRatingAdjustment,migratedGoalkeeperPositioning,migratedGoalExit,migratedMarkingWeight,migratedHistoricalLearning,migratedTeamBlueName,migratedTeamYellowName,migratedTacticalFormations,migratedManualSeparationEnabled,migratedSeparationDraftsEnabled,migratedGuestPreconfirmationEnabled,migratedGuestConfirmationThreshold,migratedGuestSelfConfirmation,migratedGuestSelfConfirmationLeadHours,migratedGuestConfirmationOpensAt,migratedFinanceEnabled,migratedDelinquencyAttendanceBlock,migratedLocalNetworkAuth,migratedShareImageUrl,migratedFaviconUrl,migratedAdminSidebarColor,migratedManagementPalette,migratedSecondaryButtonColor,migratedPublicLogoSize,migratedAdminLogoSize,migratedShowPublicBrandText,migratedShowAdminBrandText,migratedMomentumMultiplier,migratedResultMomentumMultiplier,migratedSeasonDuration,migratedSeasonStartedAt,migratedNextSeasonResetAt,migratedSeasonNumber,migratedTrackContributions,migratedCardTiers,migratedCardBronzeMax,migratedCardSilverMax,migratedCardGoldMax,migratedMonthlyTeamFormation,migratedMonthlySelectionMinimumMatches,migratedSocialAwards,migratedOwnGoal,migratedArrivalOrder,migratedMatchDraft,migratedParticipationSnapshot,migratedVoteAccountType,migratedVoteAccountId,migratedSocialVotes,migratedNotificationActionUrl,migratedAppUpdatesInApp,migratedAppUpdatesPush});
   })();

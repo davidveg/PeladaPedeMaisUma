@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
 import { API_BASE_URL } from "./api";
-import { colors as defaults } from "./theme";
+import { colors as defaults, createMobilePalette, type Appearance, type MobilePalette } from "./theme";
 export { contrastTextColor } from "./team-colors";
 
 export type MobileInstanceConfiguration = {
@@ -63,9 +64,14 @@ const defaultConfiguration: MobileInstanceConfiguration = {
   timezone: "America/Sao_Paulo",
 };
 
+const APPEARANCE_KEY = "ppm.appearance.v1";
+
 type MobileBrandingValue = {
   config: MobileInstanceConfiguration;
-  palette: typeof defaults;
+  palette: MobilePalette;
+  appearance: Appearance;
+  appearanceReady: boolean;
+  setAppearance(appearance: Appearance): Promise<void>;
   loading: boolean;
   refresh(): Promise<void>;
 };
@@ -73,6 +79,9 @@ type MobileBrandingValue = {
 const MobileBrandingContext = createContext<MobileBrandingValue>({
   config: defaultConfiguration,
   palette: defaults,
+  appearance: "light",
+  appearanceReady: true,
+  async setAppearance() {},
   loading: false,
   async refresh() {},
 });
@@ -80,36 +89,59 @@ const MobileBrandingContext = createContext<MobileBrandingValue>({
 export function MobileBrandingProvider({ children }: PropsWithChildren) {
   const [config, setConfig] = useState(defaultConfiguration);
   const [loading, setLoading] = useState(true);
+  const [savedAppearance, setSavedAppearance] = useState<Appearance | null>(null);
+  const appearance = savedAppearance ?? "light";
+  const appearanceReady = savedAppearance !== null;
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(APPEARANCE_KEY)
+      .catch(() => null)
+      .then(value => {
+        if (active) setSavedAppearance(value === "dark" ? "dark" : "light");
+      });
+    return () => { active = false; };
+  }, []);
+
+  const setAppearance = useCallback(async (value: Appearance) => {
+    await AsyncStorage.setItem(APPEARANCE_KEY, value);
+    setSavedAppearance(value);
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!API_BASE_URL) { setLoading(false); return; }
     try {
       const response = await fetch(`${API_BASE_URL}/api/public-config`, { headers: { accept: "application/json" } });
       const payload = await response.json();
       if (response.ok && payload.instance) setConfig({ ...defaultConfiguration, ...payload.instance });
+    } catch {
+      // Keep the last known identity during a temporary connection failure.
     } finally {
       setLoading(false);
     }
   }, []);
   useEffect(() => {
-    const timer = setTimeout(() => { void refresh(); }, 0);
     const subscription = AppState.addEventListener("change", state => { if (state === "active") void refresh(); });
-    return () => { clearTimeout(timer); subscription.remove(); };
+    return () => subscription.remove();
   }, [refresh]);
-  const palette = useMemo(() => ({
-    ...defaults,
-    green: config.appPrimaryColor,
-    greenLight: config.appPrimaryColor,
-    cream: config.appBackgroundColor,
-    text: config.appTextColor,
-    blue: config.teamBlueColor,
-    blueSoft: `${config.teamBlueColor}20`,
-    yellow: config.teamYellowColor,
-    yellowSoft: `${config.teamYellowColor}20`,
-  }), [config]);
-  const value = useMemo(() => ({ config, palette, loading, refresh }), [config, palette, loading, refresh]);
+  const palette = useMemo(() => createMobilePalette(config, appearance), [config, appearance]);
+  const value = useMemo(() => ({
+    config, palette, appearance, appearanceReady, setAppearance, loading, refresh,
+  }), [config, palette, appearance, appearanceReady, setAppearance, loading, refresh]);
   return <MobileBrandingContext.Provider value={value}>{children}</MobileBrandingContext.Provider>;
 }
 
 export function useMobileBranding() {
   return useContext(MobileBrandingContext);
+}
+
+export function useThemeColors() {
+  const { palette, appearance } = useMobileBranding();
+  return appearance === "dark" ? palette : defaults;
+}
+
+export function useThemedStyles<T>(createStyles: (colors: MobilePalette, appearance: Appearance) => T) {
+  const { palette, appearance } = useMobileBranding();
+  const colors = appearance === "dark" ? palette : defaults;
+  return useMemo(() => createStyles(colors, appearance), [createStyles, colors, appearance]);
 }

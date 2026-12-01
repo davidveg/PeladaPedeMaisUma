@@ -11,8 +11,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apiFetch, API_BASE_URL } from "@/api";
-import { useMobileBranding } from "@/branding";
-import { passportResultPalette } from "@/passport-style";
+import { useMobileBranding, useThemedStyles, useThemeColors } from "@/branding";
+import { passportResultStyle } from "@/passport-style";
 import { Button, Card, EmptyState, ErrorState, Field, Header, Screen, UpdatedAt } from "@/components";
 import {
   playerAttributes,
@@ -23,7 +23,7 @@ import {
   PLAYER_RATING_HELP,
   type PlayerCardTier,
 } from "@/player-card";
-import { colors } from "@/theme";
+import { type MobilePalette, type Appearance } from "@/theme";
 import { AchievementBadge } from "@/achievement-badge";
 import { CollectiveBadge } from "@/collective-badge";
 import type { AchievementRarity, CareerAchievement, Player, PlayerEngagement, ProfilePayload } from "@/types";
@@ -85,6 +85,7 @@ type ProfileDraft = { fullName: string; nickname: string; primaryPosition: strin
 const MAX_PHOTO_SIZE = 5_000_000;
 
 export default function MyCard() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -299,6 +300,7 @@ const decimalMobile=(value:number,digits=2)=>value.toLocaleString("pt-BR",{minim
 const signedMobile=(value:number,digits=2)=>`${value>0?"+":""}${decimalMobile(value,digits)}`;
 
 function OverallBreakdownSheet({visible,breakdown,onClose}:{visible:boolean;breakdown:ReturnType<typeof playerRatingBreakdown>;onClose():void}){
+  const styles = useThemedStyles(createStyles);
   const insets=useSafeAreaInsets();
   const note=breakdown.limited
     ?`O cálculo chegou a ${decimalMobile(breakdown.calculatedOverall)}, mas o Overall respeita o limite de ${breakdown.calculatedOverall>5?"5,0":"1,0"}.`
@@ -322,11 +324,14 @@ function OverallBreakdownSheet({visible,breakdown,onClose}:{visible:boolean;brea
 }
 
 function BreakdownRow({label,detail,chip,value,tone=0,strong=false}:{label:string;detail?:string;chip?:string;value:string;tone?:number;strong?:boolean}){
+  const styles = useThemedStyles(createStyles);
   return <View style={[styles.breakdownRow,strong&&styles.breakdownRowStrong]}><View style={styles.breakdownRowLabel}><Text style={[styles.breakdownLabel,strong&&styles.breakdownStrong]}>{label}</Text>{detail?<Text style={styles.breakdownDetail}>{detail}</Text>:null}{chip?<Text style={styles.breakdownChip}>{chip}</Text>:null}</View><Text style={[styles.breakdownValue,strong&&styles.breakdownStrong,tone>0&&styles.breakdownPositive,tone<0&&styles.breakdownNegative]}>{value}</Text></View>;
 }
 
 function MobileEngagement({ engagement, player }: { engagement: PlayerEngagement; player: Player }) {
-  const season = engagement.retrospective, passport = engagement.passport, router = useRouter(), { palette } = useMobileBranding();
+  const styles = useThemedStyles(createStyles);
+  const colors = useThemeColors();
+  const season = engagement.retrospective, passport = engagement.passport, router = useRouter(), { palette, appearance } = useMobileBranding();
   const [sharedAchievement,setSharedAchievement]=useState<CareerAchievement|null>(null);
   return <View style={styles.engagementStack}>
     <Card style={styles.engagementCard}>
@@ -340,7 +345,7 @@ function MobileEngagement({ engagement, player }: { engagement: PlayerEngagement
     <Card style={styles.engagementCard}>
       <View style={styles.engagementHeader}><View style={{flex:1,gap:4}}><Text style={styles.profileEyebrow}>PASSAPORTE DA TEMPORADA</Text><Text style={styles.profileTitle}>Sua trajetória</Text><Text style={styles.profileDescription}>{passport.summary.appearances} de {passport.summary.totalMatches} partidas · {passport.summary.attendanceRate}% de assiduidade</Text></View><View style={styles.passportRate}><Text style={styles.passportRateValue}>{passport.summary.attendanceRate}%</Text><Text style={styles.achievementCountLabel}>PRESENÇA</Text></View></View>
       <View style={styles.passportProgress}><View style={[styles.passportProgressValue,{width:`${passport.summary.perfectSeasonProgress}%`}]}/></View><Text style={styles.passportProgressHelp}>Meta de {passport.summary.perfectSeasonTarget}% para a conquista Temporada perfeita</Text>
-      {passport.recentStamps.length ? <View style={styles.passportStampGrid}>{passport.recentStamps.map(stamp=>{const resultStyle=passportResultPalette[stamp.result];return <View key={stamp.id} style={[styles.passportStamp,{backgroundColor:resultStyle.backgroundColor,borderColor:resultStyle.borderColor,borderTopColor:stamp.team==="BLUE"?colors.blue:stamp.team==="YELLOW"?colors.yellow:colors.muted},stamp.result==="ABSENT"&&styles.passportStampAbsent]}><Text style={styles.passportStampRound}>ROD. {stamp.round}</Text><Text style={[styles.passportStampResult,{color:resultStyle.textColor,backgroundColor:resultStyle.badgeBackgroundColor,borderColor:resultStyle.borderColor}]}>{stamp.result==="WIN"?"V":stamp.result==="DRAW"?"E":stamp.result==="LOSS"?"D":"—"}</Text><Text style={styles.passportStampIcon}>{stamp.primaryIcon}</Text></View>})}</View> : <Text style={styles.profileDescription}>Os carimbos aparecerão após o primeiro resultado oficial.</Text>}
+      {passport.recentStamps.length ? <View style={styles.passportStampGrid}>{passport.recentStamps.map(stamp=>{const resultStyle=passportResultStyle(stamp.result, appearance, palette);return <View key={stamp.id} style={[styles.passportStamp,{backgroundColor:resultStyle.backgroundColor,borderColor:resultStyle.borderColor,borderTopColor:stamp.team==="BLUE"?colors.blue:stamp.team==="YELLOW"?colors.yellow:colors.muted},stamp.result==="ABSENT"&&styles.passportStampAbsent]}><Text style={styles.passportStampRound}>ROD. {stamp.round}</Text><Text style={[styles.passportStampResult,{color:resultStyle.textColor,backgroundColor:resultStyle.badgeBackgroundColor,borderColor:resultStyle.borderColor}]}>{stamp.result==="WIN"?"V":stamp.result==="DRAW"?"E":stamp.result==="LOSS"?"D":"—"}</Text><Text style={styles.passportStampIcon}>{stamp.primaryIcon}</Text></View>})}</View> : <Text style={styles.profileDescription}>Os carimbos aparecerão após o primeiro resultado oficial.</Text>}
       <Button title="Ver passaporte completo" variant="secondary" onPress={()=>router.push("/passport" as never)}/>
     </Card>
     <Card style={styles.engagementCard}>
@@ -359,6 +364,7 @@ function MobileEngagement({ engagement, player }: { engagement: PlayerEngagement
 }
 
 function AchievementShareModal({achievement,player,onClose}:{achievement:CareerAchievement;player:Player;onClose():void}){
+  const styles = useThemedStyles(createStyles);
   const {config:brand}=useMobileBranding(),cardRef=useRef<View>(null),[sharing,setSharing]=useState(false),rarity=achievement.rarity?achievementRarityPalette[achievement.rarity.tier]:achievementRarityPalette.common,date=achievementDate(achievement.achievedAt);
   const share=async()=>{let uri="";setSharing(true);try{if(!await Sharing.isAvailableAsync())throw new Error("O compartilhamento de arquivos não está disponível neste aparelho.");uri=await captureRef(cardRef,{format:"png",quality:1,result:"tmpfile"});const link=achievement.matchId&&API_BASE_URL?`${API_BASE_URL.replace(/\/$/,"")}/separacoes-salvas?separation=${encodeURIComponent(achievement.matchId)}`:"";const message=[`🏆 *${player.displayName} desbloqueou ${achievement.title}*`,achievement.description,`📅 ${date}`,`⚽ ${achievement.matchTitle||"Premiação oficial da pelada"}`,link].filter(Boolean).join("\n");await Clipboard.setStringAsync(message);await Sharing.shareAsync(uri,{dialogTitle:`${achievement.title} · ${player.displayName}`,mimeType:"image/png",UTI:"public.png"});Alert.alert("Legenda copiada","A legenda e o link estão na área de transferência. Cole-os após enviar a imagem.")}catch(error:any){Alert.alert("Compartilhamento indisponível",error?.message||"Não foi possível gerar o cartão da conquista.")}finally{if(uri)releaseCapture(uri);setSharing(false)}};
   return <Modal transparent animationType="fade" onRequestClose={onClose}>
@@ -380,10 +386,13 @@ function AchievementShareModal({achievement,player,onClose}:{achievement:CareerA
 function achievementDate(value:string){return new Date(`${value.slice(0,10)}T12:00:00`).toLocaleDateString("pt-BR",{day:"2-digit",month:"long",year:"numeric"})}
 
 function ProfileInfo({ label, value }: { label: string; value: string }) {
+  const styles = useThemedStyles(createStyles);
   return <View style={styles.profileInfo}><Text style={styles.profileInfoLabel}>{label}</Text><Text style={styles.profileInfoValue}>{value}</Text></View>;
 }
 
 function ProfileEditor({ player, onClose, onSaved }: { player: Player; onClose(): void; onSaved(): void }) {
+  const styles = useThemedStyles(createStyles);
+  const colors = useThemeColors();
   const [draft, setDraft] = useState<ProfileDraft>({
     fullName: player?.fullName || player?.displayName || "",
     nickname: player?.nickname || "",
@@ -428,7 +437,7 @@ function statColor(tier: PlayerCardTier, tone: StatTone, fallback: string) {
 
 const typeLabel = (value: string) => value === "goalkeeper" ? "Goleiro Mensalista" : value === "casual" ? "Avulso" : value === "monthly" ? "Mensalista" : "Convidado";
 
-const styles = StyleSheet.create({
+const createStyles = (colors: MobilePalette, appearance: Appearance) => StyleSheet.create({
   content: { padding: 20, paddingTop: 8, paddingBottom: 28, gap: 16 },
   playerCard: { borderWidth: 5, borderRadius: 28, overflow: "hidden", padding: 18, gap: 18 },
   shine: { position: "absolute", width: 500, height: 70, top: 105, left: -115, transform: [{ rotate: "-24deg" }] },
@@ -468,15 +477,15 @@ const styles = StyleSheet.create({
   momentumImpactNeutral: { backgroundColor: "#65736C" },
   momentumImpactText: { color: "#FFFFFF", fontSize: 9, lineHeight: 11, fontWeight: "900", letterSpacing: .5 },
   breakdownBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(3,18,13,.72)" },
-  breakdownSheet: { maxHeight: "88%", borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderBottomWidth: 0, borderColor: "#9A713B", backgroundColor: "#0A3026", paddingHorizontal: 20, paddingTop: 10 },
+  breakdownSheet: { maxHeight: "88%", borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderBottomWidth: 0, borderColor: (appearance === "dark" ? colors.warning : "#9A713B"), backgroundColor: (appearance === "dark" ? colors.card : "#0A3026"), paddingHorizontal: 20, paddingTop: 10 },
   breakdownHandle: { alignSelf: "center", width: 54, height: 5, marginBottom: 14, borderRadius: 99, backgroundColor: "rgba(255,255,255,.28)" },
   breakdownHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
-  breakdownEyebrow: { color: "#D6A72D", fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
+  breakdownEyebrow: { color: (appearance === "dark" ? colors.warning : "#D6A72D"), fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
   breakdownTitle: { marginTop: 3, color: "#FFFFFF", fontFamily: "serif", fontSize: 25, lineHeight: 31, fontWeight: "900" },
   breakdownClose: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 20, backgroundColor: "rgba(255,255,255,.08)" },
   breakdownScroll: { flexShrink: 1, marginTop: 8 },
   breakdownScrollContent: { paddingBottom: 4 },
-  breakdownDescription: { marginBottom: 8, color: "#BED2C9", fontSize: 12, lineHeight: 18 },
+  breakdownDescription: { marginBottom: 8, color: (appearance === "dark" ? colors.muted : "#BED2C9"), fontSize: 12, lineHeight: 18 },
   breakdownRow: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "rgba(255,255,255,.16)" },
   breakdownRowStrong: { marginTop: 3, borderTopColor: "#B8874B" },
   breakdownRowLabel: { minWidth: 0, flex: 1, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7 },
@@ -485,13 +494,13 @@ const styles = StyleSheet.create({
   breakdownChip: { overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,.18)", borderRadius: 99, backgroundColor: "rgba(255,255,255,.08)", paddingHorizontal: 7, paddingVertical: 3, color: "#E8F0EC", fontSize: 9, fontWeight: "900" },
   breakdownValue: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", fontVariant: ["tabular-nums"] },
   breakdownStrong: { fontWeight: "900" },
-  breakdownPositive: { color: "#42E18D" },
-  breakdownNegative: { color: "#FF8F82" },
-  breakdownDisplayed: { minHeight: 58, marginTop: 3, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: "#9A7412", borderRadius: 12, backgroundColor: "rgba(139,105,15,.18)", paddingHorizontal: 13 },
-  breakdownDisplayedLabel: { color: "#FFD447", fontSize: 11, fontWeight: "900", letterSpacing: .8 },
-  breakdownDisplayedValue: { color: "#FFD447", fontFamily: "serif", fontSize: 25, fontWeight: "900" },
-  breakdownNote: { flexDirection: "row", alignItems: "center", gap: 11, marginTop: 14, borderWidth: 1, borderColor: "#218656", borderRadius: 12, backgroundColor: "#08281F", padding: 12 },
-  breakdownNoteIcon: { width: 25, height: 25, overflow: "hidden", borderWidth: 2, borderColor: "#F0BE32", borderRadius: 13, color: "#F0BE32", textAlign: "center", textAlignVertical: "center", fontFamily: "serif", fontSize: 14, lineHeight: 21, fontWeight: "900" },
+  breakdownPositive: { color: (appearance === "dark" ? colors.success : "#42E18D") },
+  breakdownNegative: { color: (appearance === "dark" ? colors.danger : "#FF8F82") },
+  breakdownDisplayed: { minHeight: 58, marginTop: 3, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: (appearance === "dark" ? colors.warning : "#9A7412"), borderRadius: 12, backgroundColor: "rgba(139,105,15,.18)", paddingHorizontal: 13 },
+  breakdownDisplayedLabel: { color: (appearance === "dark" ? colors.warning : "#FFD447"), fontSize: 11, fontWeight: "900", letterSpacing: .8 },
+  breakdownDisplayedValue: { color: (appearance === "dark" ? colors.warning : "#FFD447"), fontFamily: "serif", fontSize: 25, fontWeight: "900" },
+  breakdownNote: { flexDirection: "row", alignItems: "center", gap: 11, marginTop: 14, borderWidth: 1, borderColor: (appearance === "dark" ? colors.outline : "#218656"), borderRadius: 12, backgroundColor: (appearance === "dark" ? colors.surface : "#08281F"), padding: 12 },
+  breakdownNoteIcon: { width: 25, height: 25, overflow: "hidden", borderWidth: 2, borderColor: (appearance === "dark" ? colors.warning : "#F0BE32"), borderRadius: 13, color: (appearance === "dark" ? colors.warning : "#F0BE32"), textAlign: "center", textAlignVertical: "center", fontFamily: "serif", fontSize: 14, lineHeight: 21, fontWeight: "900" },
   breakdownNoteText: { flex: 1, color: "#D6E6DF", fontSize: 11, lineHeight: 16 },
   careerStats: { flexDirection: "row", borderWidth: 1, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 6 },
   careerStat: { flex: 1, minWidth: 0, alignItems: "center" },
@@ -503,7 +512,7 @@ const styles = StyleSheet.create({
   profileTitle: { color: colors.text, fontSize: 22, lineHeight: 27, fontWeight: "900" },
   profileDescription: { color: colors.muted, lineHeight: 20 },
   profileGrid: { gap: 9 },
-  profileInfo: { backgroundColor: "#F1F5F2", borderRadius: 12, padding: 13, gap: 4 },
+  profileInfo: { backgroundColor: (appearance === "dark" ? colors.surface : "#F1F5F2"), borderRadius: 12, padding: 13, gap: 4 },
   profileInfoLabel: { color: colors.muted, fontSize: 10, fontWeight: "800", letterSpacing: 0.7, textTransform: "uppercase" },
   profileInfoValue: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: "800" },
   engagementStack: { gap: 16 },
@@ -514,27 +523,27 @@ const styles = StyleSheet.create({
   hallEntryStar: { fontSize: 27, fontWeight: "900" },
   collectiveTrophy: { fontSize: 30 },
   collectiveProgressList: { gap: 9 },
-  collectiveProgressItem: { gap: 7, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: "#F7FAF8", padding: 11 },
+  collectiveProgressItem: { gap: 7, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: (appearance === "dark" ? colors.surface : "#F7FAF8"), padding: 11 },
   collectiveProgressHead: { flexDirection: "row", alignItems: "center", gap: 9 },
   collectiveIcon: { fontSize: 22 },
   collectivePercent: { fontSize: 16, fontWeight: "900" },
   collectiveCount: { color: colors.muted, fontSize: 8, fontWeight: "800", textAlign: "right" },
-  passportRate: { minWidth: 72, alignItems: "center", borderRadius: 13, backgroundColor: "#E9F4ED", padding: 10 },
+  passportRate: { minWidth: 72, alignItems: "center", borderRadius: 13, backgroundColor: (appearance === "dark" ? colors.selectedSoft : "#E9F4ED"), padding: 10 },
   passportRateValue: { color: colors.green, fontSize: 21, fontWeight: "900" },
-  passportProgress: { height: 8, overflow: "hidden", borderRadius: 99, backgroundColor: "#E7EDE9" },
+  passportProgress: { height: 8, overflow: "hidden", borderRadius: 99, backgroundColor: (appearance === "dark" ? colors.border : "#E7EDE9") },
   passportProgressValue: { height: "100%", borderRadius: 99, backgroundColor: colors.greenLight },
   passportProgressHelp: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   passportStampGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  passportStamp: { width: "22%", flexGrow: 1, minHeight: 82, alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderTopWidth: 4, borderColor: colors.border, borderRadius: 11, backgroundColor: "#F8FAF8", padding: 7 },
+  passportStamp: { width: "22%", flexGrow: 1, minHeight: 82, alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderTopWidth: 4, borderColor: colors.border, borderRadius: 11, backgroundColor: (appearance === "dark" ? colors.surface : "#F8FAF8"), padding: 7 },
   passportStampAbsent: { opacity: .68 },
   passportStampRound: { color: colors.muted, fontSize: 7, fontWeight: "900", letterSpacing: .5 },
   passportStampResult: { alignSelf: "flex-start", minWidth: 26, height: 26, textAlign: "center", textAlignVertical: "center", overflow: "hidden", borderWidth: 1, borderRadius: 8, fontSize: 14, lineHeight: 24, fontWeight: "900" },
   passportStampIcon: { fontSize: 20 },
-  achievementCount: { minWidth: 72, alignItems: "center", borderRadius: 14, padding: 10, backgroundColor: "#E7F3EB" },
+  achievementCount: { minWidth: 72, alignItems: "center", borderRadius: 14, padding: 10, backgroundColor: (appearance === "dark" ? colors.selectedSoft : "#E7F3EB") },
   achievementCountValue: { color: colors.green, fontSize: 25, lineHeight: 28, fontWeight: "900" },
   achievementCountLabel: { color: colors.muted, fontSize: 8, fontWeight: "900", letterSpacing: .6 },
   mobileAchievementGrid: { gap: 8 },
-  mobileAchievement: { flexDirection: "row", alignItems: "center", gap: 10, padding: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: "#FBFCFB" },
+  mobileAchievement: { flexDirection: "row", alignItems: "center", gap: 10, padding: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: (appearance === "dark" ? colors.surface : "#FBFCFB") },
   achievementTitle: { color: colors.text, fontSize: 13, fontWeight: "900" },
   achievementDescription: { marginTop: 2, color: colors.muted, fontSize: 11, lineHeight: 15 },
   mobileAchievementRarity: { marginTop: 7, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
@@ -565,26 +574,26 @@ const styles = StyleSheet.create({
   achievementModalActions: { flexDirection: "row", gap: 9 },
   mobileProgress: { gap: 6 },
   mobileProgressLabel: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
-  mobileProgressTrack: { height: 8, overflow: "hidden", borderRadius: 99, backgroundColor: "#E6EDE8" },
+  mobileProgressTrack: { height: 8, overflow: "hidden", borderRadius: 99, backgroundColor: (appearance === "dark" ? colors.border : "#E6EDE8") },
   mobileProgressValue: { height: 8, borderRadius: 99, backgroundColor: colors.green },
   seasonNumbers: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  seasonNumber: { flexGrow: 1, flexBasis: "29%", alignItems: "center", borderRadius: 12, padding: 10, backgroundColor: "#F0F5F2" },
+  seasonNumber: { flexGrow: 1, flexBasis: "29%", alignItems: "center", borderRadius: 12, padding: 10, backgroundColor: (appearance === "dark" ? colors.surface : "#F0F5F2") },
   seasonNumberValue: { color: colors.green, fontSize: 21, fontWeight: "900" },
   seasonNumberLabel: { marginTop: 2, color: colors.muted, fontSize: 9, fontWeight: "800" },
-  seasonStories: { gap: 7, padding: 12, borderRadius: 12, backgroundColor: "#F7F9F7" },
+  seasonStories: { gap: 7, padding: 12, borderRadius: 12, backgroundColor: (appearance === "dark" ? colors.surface : "#F7F9F7") },
   seasonStory: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   seasonStoryStrong: { color: colors.text, fontWeight: "900" },
   editorScreen: { flex: 1, backgroundColor: colors.cream },
   editorContent: { flexGrow: 1, padding: 22, paddingBottom: 36, gap: 16 },
   editorHeading: { flexDirection: "row", alignItems: "center", gap: 12 },
   editorTitle: { color: colors.text, fontSize: 27, lineHeight: 33, fontWeight: "900" },
-  editorClose: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#E8EEEA", alignItems: "center", justifyContent: "center" },
+  editorClose: { width: 42, height: 42, borderRadius: 21, backgroundColor: (appearance === "dark" ? colors.surface : "#E8EEEA"), alignItems: "center", justifyContent: "center" },
   positionField: { gap: 8 },
   positionLabel: { color: colors.text, fontWeight: "700" },
   positionHint: { color: colors.muted, fontSize: 12, lineHeight: 17 },
   positionOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  positionOption: { minHeight: 42, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
-  positionOptionSelected: { borderColor: colors.green, backgroundColor: "#E5F0E9" },
+  positionOption: { minHeight: 42, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: (appearance === "dark" ? colors.input : "#FFFFFF"), alignItems: "center", justifyContent: "center" },
+  positionOptionSelected: { borderColor: colors.green, backgroundColor: (appearance === "dark" ? colors.selectedSoft : "#E5F0E9") },
   positionOptionText: { color: colors.muted, fontWeight: "700" },
   positionOptionTextSelected: { color: colors.green, fontWeight: "900" },
   editorActions: { gap: 10, marginTop: 4 },

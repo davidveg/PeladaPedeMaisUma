@@ -1,3 +1,4 @@
+import { useThemedStyles } from "./branding";
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -6,7 +7,7 @@ import * as Application from "expo-application";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apiFetch } from "./api";
 import { dismissedRecently, evaluateRelease } from "./app-version-policy";
-import { colors, shadow } from "./theme";
+import { shadow, type MobilePalette, type Appearance } from "./theme";
 
 type MobileRelease = {
   platform: "android" | "ios";
@@ -24,6 +25,7 @@ const reminderDelay = 24 * 60 * 60 * 1000;
 const checkInterval = 6 * 60 * 60 * 1000;
 
 export function AppUpdateCoordinator() {
+  const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [release, setRelease] = useState<AvailableRelease | null>(null);
   const checking = useRef(false), lastCheckedAt = useRef(0), otaPrompted = useRef(false);
@@ -119,23 +121,23 @@ async function checkForOtaUpdate() {
   }
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: MobilePalette, appearance: Appearance) => StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "center", paddingHorizontal: 16, backgroundColor: "rgba(5,26,20,.72)" },
   card: { width: "100%", maxWidth: 460, maxHeight: "92%", alignSelf: "center", overflow: "hidden", borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cream, ...shadow },
   body: { flexShrink: 1 },
   bodyContent: { paddingHorizontal: 22, paddingTop: 22, paddingBottom: 14 },
-  icon: { width: 58, height: 58, alignSelf: "center", borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.green },
-  iconText: { color: "#fff", fontSize: 32, fontWeight: "900" },
+  icon: { width: 58, height: 58, alignSelf: "center", borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: (appearance === "dark" ? colors.primary : colors.green) },
+  iconText: { color: colors.onPrimary, fontSize: 32, fontWeight: "900" },
   title: { color: colors.text, fontSize: 25, lineHeight: 31, fontWeight: "900", textAlign: "center", marginTop: 16 },
   version: { color: colors.green, fontWeight: "900", textAlign: "center", marginTop: 5 },
   description: { color: colors.muted, lineHeight: 21, textAlign: "center", marginTop: 13 },
-  notes: { borderRadius: 13, backgroundColor: "#EAF2ED", padding: 13, marginTop: 15 },
+  notes: { borderRadius: 13, backgroundColor: (appearance === "dark" ? colors.surface : "#EAF2ED"), padding: 13, marginTop: 15 },
   notesTitle: { color: colors.green, fontWeight: "900", marginBottom: 5 },
   notesText: { color: colors.text, lineHeight: 20 },
   actions: { flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 22, paddingBottom: 18, backgroundColor: colors.cream },
   current: { color: colors.muted, fontSize: 11, textAlign: "center", marginVertical: 12 },
-  primary: { minHeight: 50, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.green },
-  primaryText: { color: "#fff", fontSize: 16, fontWeight: "900" },
+  primary: { minHeight: 50, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
+  primaryText: { color: colors.onPrimary, fontSize: 16, fontWeight: "900" },
   secondary: { minHeight: 46, alignItems: "center", justifyContent: "center", marginTop: 5 },
   secondaryText: { color: colors.green, fontWeight: "800" },
 });

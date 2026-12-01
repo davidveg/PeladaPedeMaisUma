@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -415,3 +415,165 @@ function post(body) { return financeRoute.POST(request(body)); }
 async function get(competence) { const response = await financeRoute.GET(new Request(`https://pelada.example/api/finance?competence=${competence}`, { headers: { cookie: "ppm_session=finance-admin-session" } })); assert.equal(response.status, 200); return response.json(); }
 function shiftCompetence(competence, delta) { const [year, month] = competence.split("-").map(Number); return new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 7); }
 function updatePlayerType(id, type) { return playersRoute.PUT(new Request("https://pelada.example/api/players", { method: "PUT", headers: { "content-type": "application/json", cookie: "ppm_session=finance-admin-session" }, body: JSON.stringify({ id, fullName: "Jogador B", displayName: "Jogador B", type, primaryPosition: "Ataque", secondaryPosition: null, speed: 3, skill: 3, marking: 3, tacticalIntelligence: 3, competitiveness: 3, active: true }) })); }
+
+test("pagamentos concorrentes pelo app e site preservam o saldo e permitem repetir a mesma operação", async () => {
+  const f = await fixture();
+  try {
+    const { createMobileSession } = await import("../lib/mobile-auth.ts");
+    const { accessToken } = await createMobileSession({ id: f.adminId, accountType: "administrator" });
+    const sendMobile = body => financeRoute.POST(new Request("https://pelada.example/api/finance", {
+      method: "POST", headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" }, body: JSON.stringify(body),
+    }));
+    const { id: chargeId } = await (await post({
+      action: "create-charge", type: "OTHER", description: "Cobrança concorrente", amountCents: 10000, competence: "2026-08", dueDate: "2026-08-10",
+    })).json();
+    const first = { action: "register-payment", chargeId, amountCents: 2000, expectedRemainingCents: 10000, paidAt: "2026-08-10", method: "PIX", idempotencyKey: "concurrent-first" };
+    const second = { ...first, idempotencyKey: "concurrent-second" };
+    const responses = await Promise.all([post(first), sendMobile(second)]);
+    assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+    const winner = responses[0].ok ? first : second;
+    const replay = await sendMobile(winner);
+    assert.equal(replay.status, 200);
+    assert.equal((await replay.json()).idempotent, true);
+    assert.equal((await post({ ...winner, amountCents: 3000 })).status, 409);
+    let view = await get("2026-08");
+    assert.equal(view.charges[0].remainingCents, 8000);
+    assert.equal(view.summary.incomeCents, 2000);
+    assert.equal(view.movements.length, 1);
+
+    // Older clients can omit the expected balance. The transaction still enforces the actual balance.
+    const last = { ...first, amountCents: 6000, expectedRemainingCents: undefined, idempotencyKey: "concurrent-final-one" };
+    const final = await Promise.all([post(last), sendMobile({ ...last, idempotencyKey: "concurrent-final-two" })]);
+    assert.deepEqual(final.map(response => response.status).sort(), [200, 409]);
+    view = await get("2026-08");
+    assert.equal(view.charges[0].remainingCents, 2000);
+    assert.equal(view.summary.incomeCents, 8000);
+    assert.equal(view.movements.length, 2);
+  } finally { await f.cleanup(); }
+});
+
+test("o fechamento impede um pagamento validado antes de o mês fechar", async () => {
+  const f = await fixture();
+  const originalBatch = f.bindings.DB.batch.bind(f.bindings.DB);
+  try {
+    const { id } = await (await post({
+      action: "create-charge", type: "OTHER", description: "Cobrança", amountCents: 10000, competence: "2026-08", dueDate: "2026-08-10",
+    })).json();
+    let closed = false;
+    f.bindings.DB.batch = async statements => {
+      if (!closed && statements.some(statement => statement.sql.includes("INSERT INTO financial_payments"))) {
+        closed = true;
+        assert.equal((await post({ action: "close-month", competence: "2026-09" })).status, 200);
+      }
+      return originalBatch(statements);
+    };
+    const response = await post({
+      action: "register-payment", chargeId: id, amountCents: 10000, paidAt: "2026-09-10", method: "PIX", idempotencyKey: "closing-concurrent-payment",
+    });
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /fechada/);
+    assert.equal((await get("2026-08")).charges[0].remainingCents, 10000);
+    const september = await get("2026-09");
+    assert.equal(september.movements.length, 0);
+    assert.equal(september.closure.isOutdated, false);
+  } finally { f.bindings.DB.batch = originalBatch; await f.cleanup(); }
+});
+
+test("o fechamento pede nova revisão se um lançamento mudar durante o cálculo", async () => {
+  const f = await fixture();
+  const originalBatch = f.bindings.DB.batch.bind(f.bindings.DB);
+  try {
+    const reviewed = (await get("2026-08")).summary;
+    let inserted = false;
+    f.bindings.DB.batch = async statements => {
+      if (!inserted && statements.some(statement => statement.sql.includes("INSERT INTO financial_monthly_closures"))) {
+        inserted = true;
+        assert.equal((await post({
+          action: "create-expense", description: "Campo", category: "FIELD", amountCents: 15000, competence: "2026-08", dueDate: "2026-08-05",
+        })).status, 200);
+      }
+      return originalBatch(statements);
+    };
+    assert.equal((await post({ action: "close-month", competence: "2026-08" })).status, 409);
+    assert.equal((await get("2026-08")).closure, null);
+    assert.equal((await post({ action: "close-month", competence: "2026-08", expectedSummary: reviewed, expectedMonthlyPlayers: 0 })).status, 409);
+    const updated = (await get("2026-08")).summary;
+    assert.equal((await post({ action: "close-month", competence: "2026-08", expectedSummary: updated, expectedMonthlyPlayers: 0 })).status, 200);
+    assert.equal((await get("2026-08")).closure.summary.payableCents, 15000);
+  } finally { f.bindings.DB.batch = originalBatch; await f.cleanup(); }
+});
+
+test("uma tentativa antiga de pagar despesa continua idempotente após novos pagamentos e estornos", async () => {
+  const f = await fixture();
+  try {
+    const { id: expenseId } = await (await post({
+      action: "create-expense", description: "Campo", category: "FIELD", amountCents: 15000, competence: "2026-08", dueDate: "2026-08-05",
+    })).json();
+    const pay = { action: "pay-expense", expenseId, paidAt: "2026-08-05", method: "PIX", idempotencyKey: "expense-payment-first" };
+    const reverse = { action: "reverse-expense-payment", expenseId, reason: "Correção de lançamento" };
+    assert.equal((await post(pay)).status, 200);
+    const first = (await get("2026-08")).movements.find(row => row.status === "ACTIVE");
+    assert.equal((await post({ ...reverse, movementId: first.id })).status, 200);
+    assert.equal((await post({ ...pay, idempotencyKey: "expense-payment-second" })).status, 200);
+    assert.equal((await post({ ...reverse, movementId: first.id })).status, 409);
+    assert.equal((await post(reverse)).status, 200);
+    const replay = await post(pay);
+    assert.equal(replay.status, 200);
+    assert.equal((await replay.json()).idempotent, true);
+    assert.equal((await get("2026-08")).summary.expenseCents, 0);
+  } finally { await f.cleanup(); }
+});
+
+test("a migração preserva o identificador e a última chave de pagamentos de despesas existentes", async () => {
+  const f = await fixture();
+  try {
+    const { id: expenseId } = await (await post({
+      action: "create-expense", description: "Despesa existente", category: "FIELD", amountCents: 15000, competence: "2026-08", dueDate: "2026-08-05",
+    })).json();
+    const pay = { action: "pay-expense", expenseId, paidAt: "2026-08-05", method: "PIX", idempotencyKey: "legacy-expense-payment" };
+    assert.equal((await post(pay)).status, 200);
+    const [movement] = (await get("2026-08")).movements;
+    await db().exec(`DROP INDEX financial_movement_expense_operation_unique;
+      ALTER TABLE financial_movements DROP COLUMN payment_idempotency_key;
+      DROP TABLE financial_write_checks;`);
+    await db().exec(await readFile(new URL("../drizzle/0064_financial_write_checks.sql", import.meta.url), "utf8"));
+    assert.equal(await db().prepare("SELECT payment_idempotency_key FROM financial_movements WHERE id=?").bind(movement.id).first("payment_idempotency_key"), pay.idempotencyKey);
+    const reverse = { action: "reverse-expense-payment", expenseId, reason: "Corrigir lançamento" };
+    assert.equal((await post({ ...reverse, movementId: movement.id })).status, 200);
+    assert.equal((await post({ ...pay, idempotencyKey: "new-expense-payment" })).status, 200);
+    assert.equal((await post(reverse)).status, 200);
+    assert.equal((await (await post(pay)).json()).idempotent, true);
+    assert.equal((await get("2026-08")).summary.expenseCents, 0);
+  } finally { await f.cleanup(); }
+});
+
+test("o mesmo Bearer perde acesso de gestão assim que a permissão é revogada", async () => {
+  const f = await fixture();
+  try {
+    const { createMobileSession } = await import("../lib/mobile-auth.ts");
+    const now = new Date().toISOString();
+    await db().batch([
+      db().prepare("UPDATE member_accounts SET role='moderator' WHERE id='finance-member'"),
+      db().prepare("INSERT INTO moderator_permissions (member_account_id,permission,enabled,updated_at,updated_by_administrator_id) VALUES ('finance-member','FINANCE_MANAGE',1,?,?)").bind(now, f.adminId),
+    ]);
+    const { accessToken } = await createMobileSession({ id: "finance-member", accountType: "member" });
+    const url = "https://pelada.example/api/finance?competence=2026-08";
+    const headers = { authorization: `Bearer ${accessToken}`, "content-type": "application/json" };
+    const query = () => financeRoute.GET(new Request(url, { headers }));
+    const close = () => financeRoute.POST(new Request(url, { method: "POST", headers, body: JSON.stringify({ action: "close-month", competence: "2026-08" }) }));
+    assert.equal((await (await query()).json()).viewer.canManage, true);
+    assert.equal((await close()).status, 200);
+    await db().prepare("DELETE FROM moderator_permissions WHERE member_account_id='finance-member'").run();
+    assert.equal((await close()).status, 403);
+    const own = await (await query()).json();
+    assert.equal(own.viewer.playerId, f.playerA);
+    assert.equal(own.summary, undefined);
+    assert.equal(own.movements, undefined);
+    const mixed = await financeRoute.POST(new Request(url, {
+      method: "POST", headers: { ...headers, cookie: "ppm_session=finance-admin-session" },
+      body: JSON.stringify({ action: "reopen-month", competence: "2026-08" }),
+    }));
+    assert.equal(mixed.status, 403);
+    assert.equal((await financeRoute.POST(new Request(url, { method: "POST" }))).status, 401);
+  } finally { await f.cleanup(); }
+});

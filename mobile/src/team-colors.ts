@@ -1,3 +1,5 @@
+import { contrastRatio, onColor } from "./theme.ts";
+
 const markerPalette = [
   ["🔴", 0xe53935], ["🟠", 0xfb8c00], ["🟡", 0xfbc02d], ["🟢", 0x43a047], ["🔵", 0x1e88e5],
   ["🟣", 0x8e24aa], ["🟤", 0x6d4c41], ["⚫", 0x212121], ["⚪", 0xf5f5f5],
@@ -9,10 +11,9 @@ function rgbValue(color: string) {
 }
 
 export function contrastTextColor(background: string) {
-  const value = rgbValue(background);
-  if (value === null) return "#FFFFFF";
-  const red = (value >> 16) & 255, green = (value >> 8) & 255, blue = value & 255;
-  return (red * 299 + green * 587 + blue * 114) / 1000 >= 150 ? "#17221D" : "#FFFFFF";
+  if (rgbValue(background) === null) return "#FFFFFF";
+  const foreground = onColor(background);
+  return foreground === "#000000" && contrastRatio("#17221D", background) >= 4.5 ? "#17221D" : foreground;
 }
 
 export function teamColorMarker(color: string) {

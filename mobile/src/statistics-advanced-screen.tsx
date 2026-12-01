@@ -8,12 +8,13 @@ import { useAuth } from "./auth";
 import { useMobileBranding } from "./branding";
 import { Button, ErrorState, Header, Screen, UpdatedAt } from "./components";
 import { AdvancedOverview, AdvancedRecords, BalanceAnalysis, ChemistryNetwork, PartnershipCard, PlayerAnalysis, PlayerRanking, statisticsHelp } from "./statistics-advanced-panels";
-import { Chips, Loading, Metric, MoreList, Note, Panel, PeriodFilter, Select, playerOptions, s } from "./statistics-ui";
+import { Chips, Loading, Metric, MoreList, Note, Panel, PeriodFilter, Select, playerOptions, useStatisticsStyles } from "./statistics-ui";
 import { currentPeriod, playerPartnerships, positions, resolveStatisticsPlayer, statisticsPath, type AdvancedStatistics } from "./statistics";
 
 const minimumOptions = Array.from({ length: 100 }, (_, index) => ({ value: String(index + 1), label: `${index + 1} ${index ? "jogos" : "jogo"}` }));
 
 export default function AdvancedStatisticsScreen() {
+  const s = useStatisticsStyles();
   const { account } = useAuth(), { palette } = useMobileBranding(), router = useRouter(), network = useNetInfo();
   const params = useLocalSearchParams<{ player?: string }>();
   const [period, setPeriod] = useState(() => currentPeriod("year")), [section, setSection] = useState(params.player ? "players" : "overview");

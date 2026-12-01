@@ -11,6 +11,7 @@ test("site gera e compartilha a imagem da seleção mensal", async () => {
   assert.match(statistics, /shareRecapFile\(image,title,message\)/);
   assert.match(statistics, /Compartilhar seleção no WhatsApp/);
   assert.match(imageClient, /backgroundColor = "#fbf7ed"/);
+  assert.match(imageClient, /includeQueryParams:\s*true/);
 });
 
 test("site gera e compartilha a imagem do jogador do mês", async () => {

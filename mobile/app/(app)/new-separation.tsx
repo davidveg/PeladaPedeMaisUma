@@ -6,8 +6,8 @@ import { apiFetch, jsonMutation } from "@/api";
 import { BalanceDetails } from "@/balance-details";
 import { Button, Card, Header, Screen } from "@/components";
 import { recalculateTeamResult } from "@/team-balance";
-import { colors } from "@/theme";
-import { contrastTextColor, useMobileBranding } from "@/branding";
+import { readableColor, type MobilePalette, type Appearance } from "@/theme";
+import { contrastTextColor, useMobileBranding, useThemedStyles, useThemeColors } from "@/branding";
 import { useAuth } from "@/auth";
 import { separationBuilderAllowed } from "@/separation-access";
 import { TacticalLineups } from "@/tactical-lineups";
@@ -24,6 +24,8 @@ type Proposal = {
 };
 
 export default function NewSeparation() {
+  const styles = useThemedStyles(createStyles);
+  const colors = useThemeColors();
   const { config: brand } = useMobileBranding();
   const { account } = useAuth();
   const { matchId, draft } = useLocalSearchParams<{ matchId?: string; draft?: string }>();
@@ -192,7 +194,7 @@ export default function NewSeparation() {
         <Card>
           <Text style={styles.sectionTitle}>{selected.length} presentes confirmados</Text>
           <Text style={styles.muted}>A lista veio das confirmações da partida e será validada novamente antes do fechamento.</Text>
-          <Text style={{ color: selected.length % 2 ? colors.yellow : colors.muted }}>{selected.length % 2 ? "Lista ímpar: um time terá um jogador extra." : "Quantidade par de jogadores."}</Text>
+          <Text style={{ color: selected.length % 2 ? colors.warning : colors.muted }}>{selected.length % 2 ? "Lista ímpar: um time terá um jogador extra." : "Quantidade par de jogadores."}</Text>
         </Card>
         {reviewPlayers.map(player => <Card key={player.id} style={[styles.playerChoice, styles.playerChoiceSelected]}>
           <View><Text style={styles.playerName}>{player.displayName}</Text><Text style={styles.muted}>{player.primaryPosition} · Presença confirmada</Text></View>
@@ -240,21 +242,24 @@ export default function NewSeparation() {
 }
 
 function ManualTeamPicker({players,assignments,onAssign,onFinish,onBack,onAutomatic}:{players:Player[];assignments:Record<string,TeamKey>;onAssign:(id:string,team:TeamKey)=>void;onFinish:()=>void;onBack:()=>void;onAutomatic:()=>void}){
+  const styles = useThemedStyles(createStyles);
   const {config:brand,palette}=useMobileBranding();
+  const blueText = readableColor(palette.blue, [palette.card]);
+  const yellowText = readableColor(palette.yellow, [palette.card]);
   const blue=players.filter(player=>assignments[player.id]==="blue").length,yellow=players.filter(player=>assignments[player.id]==="yellow").length,assigned=blue+yellow,remaining=players.length-assigned,complete=remaining===0&&blue>0&&yellow>0;
   return <>
     <Card style={styles.instructions}>
       <Text style={styles.sectionTitle}>Distribuição manual</Text>
       <Text style={styles.muted}>Escolha um time para cada jogador. Os indicadores de equilíbrio serão calculados quando a distribuição estiver completa.</Text>
-      <View style={styles.assignmentSummary}><Text style={[styles.assignmentCount,{color:palette.blue}]}>{blue} {brand.teamBlueName}</Text><Text style={styles.assignmentRemaining}>{remaining} sem time</Text><Text style={[styles.assignmentCount,{color:palette.yellow}]}>{yellow} {brand.teamYellowName}</Text></View>
+      <View style={styles.assignmentSummary}><Text style={[styles.assignmentCount,{color:blueText}]}>{blue} {brand.teamBlueName}</Text><Text style={styles.assignmentRemaining}>{remaining} sem time</Text><Text style={[styles.assignmentCount,{color:yellowText}]}>{yellow} {brand.teamYellowName}</Text></View>
     </Card>
     {players.map(player=>{
       const selected=assignments[player.id];
       return <Card key={player.id} style={[styles.manualPlayer,selected==="blue"&&{borderColor:palette.blue},selected==="yellow"&&{borderColor:palette.yellow}]}>
         <View><Text style={styles.playerName}>{player.displayName}</Text><Text style={styles.muted}>{player.primaryPosition}{player.secondaryPosition?` / ${player.secondaryPosition}`:""}</Text></View>
         <View style={styles.teamChoices}>
-          <Pressable accessibilityRole="button" accessibilityState={{selected:selected==="blue"}} onPress={()=>onAssign(player.id,"blue")} style={[styles.teamChoice,{borderColor:palette.blue},selected==="blue"&&{backgroundColor:palette.blue}]}><Text style={[styles.teamChoiceText,{color:selected==="blue"?contrastTextColor(palette.blue):palette.blue}]}>{brand.teamBlueName}</Text></Pressable>
-          <Pressable accessibilityRole="button" accessibilityState={{selected:selected==="yellow"}} onPress={()=>onAssign(player.id,"yellow")} style={[styles.teamChoice,{borderColor:palette.yellow},selected==="yellow"&&{backgroundColor:palette.yellow}]}><Text style={[styles.teamChoiceText,{color:selected==="yellow"?contrastTextColor(palette.yellow):palette.yellow}]}>{brand.teamYellowName}</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityState={{selected:selected==="blue"}} onPress={()=>onAssign(player.id,"blue")} style={[styles.teamChoice,{borderColor:palette.blue},selected==="blue"&&{backgroundColor:palette.blue}]}><Text style={[styles.teamChoiceText,{color:selected==="blue"?contrastTextColor(palette.blue):blueText}]}>{brand.teamBlueName}</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityState={{selected:selected==="yellow"}} onPress={()=>onAssign(player.id,"yellow")} style={[styles.teamChoice,{borderColor:palette.yellow},selected==="yellow"&&{backgroundColor:palette.yellow}]}><Text style={[styles.teamChoiceText,{color:selected==="yellow"?contrastTextColor(palette.yellow):yellowText}]}>{brand.teamYellowName}</Text></Pressable>
         </View>
       </Card>;
     })}
@@ -266,11 +271,13 @@ function ManualTeamPicker({players,assignments,onAssign,onFinish,onBack,onAutoma
 }
 
 function TeamEditor({ team, players, extraId, selectedId, onSelect, onMove }: { team: TeamKey; players: Player[]; extraId?:string; selectedId: string | null; onSelect: (id: string) => void; onMove: (id: string) => void }) {
+  const styles = useThemedStyles(createStyles);
   const { config: brand, palette } = useMobileBranding();
   const blue = team === "blue", color = blue ? palette.blue : palette.yellow, soft = blue ? palette.blueSoft : palette.yellowSoft, selectedText=contrastTextColor(color);
+  const teamText = readableColor(color, [palette.card, soft.length === 7 ? soft : palette.card]);
   const title = (blue ? brand.teamBlueName : brand.teamYellowName).toLocaleUpperCase("pt-BR"), destination = blue ? brand.teamYellowName : brand.teamBlueName;
   return <Card style={[styles.team, { borderColor: color }]}>
-    <View style={styles.teamHeader}><Text style={[styles.teamTitle, { color }]}>TIME {title}</Text><Text style={[styles.teamCount, { color, backgroundColor: soft }]}>{players.length} jogadores</Text></View>
+    <View style={styles.teamHeader}><Text style={[styles.teamTitle, { color: teamText }]}>TIME {title}</Text><Text style={[styles.teamCount, { color: teamText, backgroundColor: soft }]}>{players.length} jogadores</Text></View>
     {players.map(player => {
       const selected = selectedId === player.id;
       return <View key={player.id} style={[styles.teamPlayer, { backgroundColor: selected ? color : soft }]}>
@@ -279,21 +286,21 @@ function TeamEditor({ team, players, extraId, selectedId, onSelect, onMove }: { 
           <Text style={[styles.playerPosition, selected && { color:selectedText }]}>{player.primaryPosition}{player.id===extraId?" · jogador adicional":""}{selected ? " · selecionado para troca" : ""}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Mover ${player.displayName} para o time ${destination}`} onPress={() => onMove(player.id)} style={[styles.moveButton, { borderColor: color }]}>
-          <Text style={[styles.moveArrow, { color }]}>{blue ? "→" : "←"}</Text>
-          <Text style={[styles.moveLabel, { color }]}>{destination}</Text>
+          <Text style={[styles.moveArrow, { color: teamText }]}>{blue ? "→" : "←"}</Text>
+          <Text style={[styles.moveLabel, { color: teamText }]}>{destination}</Text>
         </Pressable>
       </View>;
     })}
   </Card>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: MobilePalette, appearance: Appearance) => StyleSheet.create({
   content: { padding: 20, paddingTop: 8, gap: 14 },
   gap: { gap: 12 },
   muted: { color: colors.muted, lineHeight: 20 },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: "900" },
   playerChoice: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  playerChoiceSelected: { backgroundColor: "#E9F5EF" },
+  playerChoiceSelected: { backgroundColor: (appearance === "dark" ? colors.selectedSoft : "#E9F5EF") },
   playerName: { color: colors.text, fontWeight: "800" },
   choiceMark: { fontSize: 22, color: colors.green, fontWeight: "900" },
   instructions: { gap: 7 },
@@ -305,11 +312,11 @@ const styles = StyleSheet.create({
   teamChoices: { flexDirection:"row",gap:8 },
   teamChoice: { flex:1,borderWidth:1,borderRadius:10,paddingHorizontal:8,paddingVertical:10,alignItems:"center" },
   teamChoiceText: { fontSize:12,fontWeight:"900" },
-  official: { color: colors.blue, fontWeight: "800" },
-  draft: { color: colors.yellow, fontWeight: "800" },
+  official: { color: (appearance === "dark" ? colors.info : colors.blue), fontWeight: "800" },
+  draft: { color: (appearance === "dark" ? colors.warning : colors.yellow), fontWeight: "800" },
   manual: { color: colors.success, fontWeight: "800" },
-  warning: { gap: 4, backgroundColor: colors.yellowSoft, borderColor: colors.yellow },
-  warningTitle: { color: colors.yellow, fontWeight: "900" },
+  warning: { gap: 4, backgroundColor: (appearance === "dark" ? colors.warningSoft : colors.yellowSoft), borderColor: (appearance === "dark" ? colors.warning : colors.yellow) },
+  warningTitle: { color: (appearance === "dark" ? colors.warning : colors.yellow), fontWeight: "900" },
   team: { gap: 8 },
   teamHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   teamTitle: { fontSize: 18, fontWeight: "900" },
@@ -317,8 +324,8 @@ const styles = StyleSheet.create({
   teamPlayer: { minHeight: 58, borderRadius: 11, flexDirection: "row", alignItems: "stretch", overflow: "hidden" },
   playerIdentity: { flex: 1, justifyContent: "center", paddingHorizontal: 11, paddingVertical: 8 },
   playerPosition: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  selectedText: { color: "#fff" },
-  moveButton: { width: 70, borderLeftWidth: 1, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  selectedText: { color: (appearance === "dark" ? colors.onPrimary : "#fff") },
+  moveButton: { width: 70, borderLeftWidth: 1, backgroundColor: (appearance === "dark" ? colors.card : "#fff"), alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   moveArrow: { fontSize: 20, lineHeight: 21, fontWeight: "900" },
   moveLabel: { fontSize: 10, fontWeight: "800" },
 });

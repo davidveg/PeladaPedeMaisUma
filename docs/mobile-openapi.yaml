@@ -238,6 +238,35 @@ paths:
         "403": { description: Conta sem jogador associado }
         "404": { description: Módulo financeiro desativado na configuração da instância }
         "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      summary: Altera o financeiro da instância
+      description: Requer a permissão FINANCE_MANAGE ou conta de administrador. Para repetir um pagamento após falha de conexão, reenvie o mesmo corpo com a mesma chave.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: true
+              properties:
+                action:
+                  type: string
+                  enum: [save-settings, generate-monthly, create-charge, register-payment, reverse-payment, cancel-charge, toggle-charge-exemption, create-expense, pay-expense, cancel-expense, reverse-expense-payment, create-recurring-expense, generate-recurring-expenses, cancel-recurring-expense, close-month, reopen-month]
+                competence: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+                idempotencyKey: { type: string, minLength: 8, maxLength: 120, description: Obrigatória para register-payment e pay-expense. }
+                expectedRemainingCents: { type: integer, minimum: 0, description: Saldo exibido no formulário de register-payment. }
+                closureId: { type: string, description: Fechamento exibido no formulário de reopen-month. }
+                movementId: { type: string, description: Movimentação exibida no formulário de reverse-expense-payment. }
+                expectedSummary: { type: object, additionalProperties: true, description: Resumo exibido na prévia de close-month. }
+                expectedMonthlyPlayers: { type: integer, minimum: 0, description: Quantidade de mensalidades exibida na prévia de close-month. }
+      responses:
+        "200": { description: "Operação concluída ou repetição idempotente, com mensagem para o usuário." }
+        "400": { description: Ação ou dados inválidos. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Conta sem permissão para administrar o financeiro. }
+        "404": { description: Módulo desativado ou registro inacessível. }
+        "409": { description: Competência fechada ou dados alterados antes da gravação. }
   /api/public-config:
     get:
       summary: URL pública canônica para links compartilháveis

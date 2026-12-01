@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 import { Card } from "./components";
-import { colors } from "./theme";
-import { useMobileBranding } from "./branding";
+import { readableColor, type MobilePalette } from "./theme";
+import { useMobileBranding, useThemedStyles, useThemeColors } from "./branding";
 import type { TeamAdvantage, TeamDelta, TeamMetrics, TeamResult } from "./types";
 
 type MetricKey = "players"|"defenders"|"midfielders"|"attackers"|"defensiveMidfielders"|"centralMidfielders"|"offensiveMidfielders"|"speed"|"skill"|"marking"|"tacticalIntelligence"|"competitiveness"|"momentum"|"historicalLearning"|"score";
@@ -13,16 +13,18 @@ const explanations: Record<string, string> = {
   "Equilíbrio limitado": "Existem diferenças relevantes de quantidade, posições ou nível entre os times.",
 };
 
-function tone(rating: string) {
-  if (rating.startsWith("Excelente")) return { color: colors.success, soft: "#EDF8F1" };
-  if (rating.startsWith("Bom")) return { color: colors.blue, soft: colors.blueSoft };
-  if (rating.startsWith("Aceitável")) return { color: colors.yellow, soft: colors.yellowSoft };
+function tone(rating: string, colors: MobilePalette) {
+  if (rating.startsWith("Excelente")) return { color: colors.success, soft: colors.successSoft };
+  if (rating.startsWith("Bom")) return { color: colors.info, soft: colors.infoSoft };
+  if (rating.startsWith("Aceitável")) return { color: colors.warning, soft: colors.warningSoft };
   return { color: colors.danger, soft: colors.dangerSoft };
 }
 
 export function BalanceDetails({ result, fallbackRating }: { result: TeamResult; fallbackRating?: string }) {
+  const styles = useThemedStyles(createStyles);
+  const colors = useThemeColors();
   const { config: brand, palette: teamPalette } = useMobileBranding();
-  const rating = result.rating || fallbackRating || "Equilíbrio não informado", palette = tone(rating);
+  const rating = result.rating || fallbackRating || "Equilíbrio não informado", palette = tone(rating, colors);
   const delta = result.delta || emptyDelta,usesBaseTeams=Boolean(delta.baseTeams||result.extraId),blueAverageMetrics=result.blueBaseMetrics||result.blueMetrics,yellowAverageMetrics=result.yellowBaseMetrics||result.yellowMetrics;
   const metrics: { key:MetricKey; label:string; value:number; decimals:number }[] = [
     {key:"players",label:"Jogadores",value:delta.players,decimals:0},{key:"defenders",label:"Defensores",value:delta.defenders,decimals:0},{key:"midfielders",label:"Meio-campo",value:delta.midfielders,decimals:0},
@@ -40,7 +42,7 @@ export function BalanceDetails({ result, fallbackRating }: { result: TeamResult;
   ];
   const metricSide=(key:MetricKey,value:number)=>value===0?"EVEN":delta.advantage?.[key]||advantageFromMetrics(key,result.blueMetrics,result.yellowMetrics);
   const sideLabel=(side:TeamAdvantage)=>side==="BLUE"?`Time ${brand.teamBlueName}`:side==="YELLOW"?`Time ${brand.teamYellowName}`:"Sem diferença";
-  const sideColor=(side:TeamAdvantage)=>side==="BLUE"?teamPalette.blue:side==="YELLOW"?teamPalette.yellow:colors.muted;
+  const sideColor=(side:TeamAdvantage)=>side==="EVEN" ? colors.muted : readableColor(side==="BLUE" ? teamPalette.blue : teamPalette.yellow, [colors.cream]);
   return <Card style={styles.card}>
     <View style={[styles.rating, { backgroundColor: palette.soft, borderColor: palette.color }]}>
       <Text style={[styles.ratingLabel, { color: palette.color }]}>INDICADOR ATUAL</Text>
@@ -53,8 +55,8 @@ export function BalanceDetails({ result, fallbackRating }: { result: TeamResult;
       <View style={styles.metricGrid}>{metrics.map(metric=>{const side=metricSide(metric.key,Number(metric.value||0));return <View key={metric.key} style={styles.metric}><Text style={styles.metricLabel}>{metric.label}</Text><Text style={styles.metricValue}>{Number(metric.value||0).toFixed(metric.decimals)}</Text><Text style={[styles.metricSide,{color:sideColor(side)}]}>{sideLabel(side)}</Text></View>})}</View>
     </View>
     {blueAverageMetrics && yellowAverageMetrics ? <View style={styles.teamAverages}>
-      <View style={[styles.teamAverage, { backgroundColor: teamPalette.blueSoft }]}><Text style={{ color: teamPalette.blue, fontWeight: "900" }}>{brand.teamBlueName.toLocaleUpperCase("pt-BR")}</Text><Text style={styles.averageValue}>{blueAverageMetrics.scoreAvg.toFixed(2)}</Text><Text style={styles.metricLabel}>{usesBaseTeams?"média do time-base":"média geral"}</Text></View>
-      <View style={[styles.teamAverage, { backgroundColor: teamPalette.yellowSoft }]}><Text style={{ color: teamPalette.yellow, fontWeight: "900" }}>{brand.teamYellowName.toLocaleUpperCase("pt-BR")}</Text><Text style={styles.averageValue}>{yellowAverageMetrics.scoreAvg.toFixed(2)}</Text><Text style={styles.metricLabel}>{usesBaseTeams?"média do time-base":"média geral"}</Text></View>
+      <View style={[styles.teamAverage, { backgroundColor: teamPalette.blueSoft }]}><Text style={{ color: readableColor(teamPalette.blue, [teamPalette.blueSoft.length === 7 ? teamPalette.blueSoft : colors.card]), fontWeight: "900" }}>{brand.teamBlueName.toLocaleUpperCase("pt-BR")}</Text><Text style={styles.averageValue}>{blueAverageMetrics.scoreAvg.toFixed(2)}</Text><Text style={styles.metricLabel}>{usesBaseTeams?"média do time-base":"média geral"}</Text></View>
+      <View style={[styles.teamAverage, { backgroundColor: teamPalette.yellowSoft }]}><Text style={{ color: readableColor(teamPalette.yellow, [teamPalette.yellowSoft.length === 7 ? teamPalette.yellowSoft : colors.card]), fontWeight: "900" }}>{brand.teamYellowName.toLocaleUpperCase("pt-BR")}</Text><Text style={styles.averageValue}>{yellowAverageMetrics.scoreAvg.toFixed(2)}</Text><Text style={styles.metricLabel}>{usesBaseTeams?"média do time-base":"média geral"}</Text></View>
     </View> : null}
     <View style={styles.section}>
       <Text style={styles.heading}>Como o algoritmo classificou</Text>
@@ -80,6 +82,6 @@ function advantageFromMetrics(key:MetricKey,blue?:TeamMetrics,yellow?:TeamMetric
 }
 
 const emptyDelta: TeamDelta = { players: 0, defenders: 0, midfielders: 0, attackers: 0, speed: 0, skill: 0, marking: 0, tacticalIntelligence:0, competitiveness:0, momentum: 0, score: 0 };
-const styles = StyleSheet.create({
+const createStyles = (colors: MobilePalette) => StyleSheet.create({
   card: { gap: 16 }, rating: { gap: 4, padding: 12, borderRadius: 12, borderWidth: 1 }, ratingLabel: { fontSize: 11, fontWeight: "900", letterSpacing: 1 }, ratingTitle: { fontSize: 20, fontWeight: "900" }, explanation: { color: colors.text, lineHeight: 20 }, section: { gap: 6 }, heading: { color: colors.text, fontSize: 17, fontWeight: "900" }, hint: { color: colors.muted, lineHeight: 19 }, metricGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }, metric: { width: "31%", minWidth: 88, minHeight:92, padding: 9, borderRadius: 10, backgroundColor: colors.cream }, metricLabel: { color: colors.muted, fontSize: 11, fontWeight: "700" }, metricValue: { color: colors.text, fontSize: 18, fontWeight: "900", marginTop:3 }, metricSide:{fontSize:10,fontWeight:"900",marginTop:4}, teamAverages: { flexDirection: "row", gap: 10 }, teamAverage: { flex: 1, padding: 11, borderRadius: 11 }, averageValue: { color: colors.text, fontSize: 20, fontWeight: "900" }, ranges: { color: colors.text, lineHeight: 20, fontWeight: "700" }, config: { color: colors.muted, lineHeight: 19 },
 });

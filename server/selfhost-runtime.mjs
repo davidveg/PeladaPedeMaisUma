@@ -38,6 +38,10 @@ class LocalD1PreparedStatement {
   }
 
   async run() {
+    return this.runSync();
+  }
+
+  runSync() {
     const result = this.statement().run(...this.values);
     return {
       success: true,
@@ -78,8 +82,7 @@ export class LocalD1Database {
   async batch(statements) {
     this.sqlite.exec("BEGIN IMMEDIATE");
     try {
-      const results = [];
-      for (const statement of statements) results.push(await statement.run());
+      const results = statements.map(statement => statement.runSync());
       this.sqlite.exec("COMMIT");
       return results;
     } catch (error) {

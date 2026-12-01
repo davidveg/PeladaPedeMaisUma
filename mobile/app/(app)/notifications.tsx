@@ -1,3 +1,4 @@
+import { useThemedStyles, useThemeColors } from "@/branding";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -5,10 +6,12 @@ import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } 
 import { apiFetch, jsonMutation } from "@/api";
 import { EmptyState, ErrorState, Header, Screen } from "@/components";
 import { notificationIcon } from "@/notification-icon";
-import { colors } from "@/theme";
+import { type MobilePalette, type Appearance } from "@/theme";
 import type { AppNotification, NotificationPage, NotificationPreferences } from "@/types";
 
 export default function NotificationsScreen() {
+  const styles = useThemedStyles(createStyles);
+  const colors = useThemeColors();
   const router = useRouter(), client = useQueryClient();
   const [page, setPage] = useState(1), [pageSize, setPageSize] = useState<number | null>(null);
   const preferencesQuery = useQuery({
@@ -42,16 +45,16 @@ export default function NotificationsScreen() {
       renderItem={({ item }) => <Pressable style={[styles.item, !item.readAt && styles.unread]} onPress={() => open(item)}><View style={styles.icon}><Text>{notificationIcon(item.type, item.title)}</Text></View><View style={{ flex: 1 }}><Text style={styles.title}>{item.title}</Text><Text style={styles.body}>{item.body}</Text><Text style={styles.date}>{new Date(item.createdAt).toLocaleString("pt-BR")}</Text></View>{item.matchId || item.actionUrl ? <Text style={styles.arrow}>›</Text> : null}</Pressable>}
     />}</Screen>;
 }
-const styles = StyleSheet.create({
+const createStyles = (colors: MobilePalette, appearance: Appearance) => StyleSheet.create({
   readAll: { color: colors.green, fontWeight: "900" }, list: { padding: 20, paddingTop: 8, gap: 9, flexGrow: 1 },
   toolbar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 4 },
   summary: { color: colors.muted, fontSize: 12 }, sizes: { flexDirection: "row", alignItems: "center", gap: 5 }, sizeLabel: { color: colors.muted, fontSize: 11 },
-  size: { minWidth: 32, paddingVertical: 6, paddingHorizontal: 7, alignItems: "center", borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: "#fff" },
-  sizeOn: { backgroundColor: colors.green, borderColor: colors.green }, sizeTextOn: { color: "#fff", fontWeight: "900" },
-  item: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: 14 },
-  unread: { borderColor: "#86AF9C", backgroundColor: "#F3FBF6" }, icon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#EAF1EC" },
-  title: { color: colors.text, fontWeight: "900" }, body: { color: colors.muted, lineHeight: 19, marginTop: 3 }, date: { color: "#8A958F", fontSize: 10, marginTop: 5 }, arrow: { color: colors.green, fontSize: 28 },
+  size: { minWidth: 32, paddingVertical: 6, paddingHorizontal: 7, alignItems: "center", borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: (appearance === "dark" ? colors.card : "#fff") },
+  sizeOn: { backgroundColor: (appearance === "dark" ? colors.primary : colors.green), borderColor: (appearance === "dark" ? colors.primary : colors.green) }, sizeTextOn: { color: (appearance === "dark" ? colors.onPrimary : "#fff"), fontWeight: "900" },
+  item: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, backgroundColor: (appearance === "dark" ? colors.card : "#fff"), borderWidth: 1, borderColor: colors.border, borderRadius: 14 },
+  unread: { borderColor: (appearance === "dark" ? colors.outline : "#86AF9C"), backgroundColor: (appearance === "dark" ? colors.surface : "#F3FBF6") }, icon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: (appearance === "dark" ? colors.selectedSoft : "#EAF1EC") },
+  title: { color: colors.text, fontWeight: "900" }, body: { color: colors.muted, lineHeight: 19, marginTop: 3 }, date: { color: (appearance === "dark" ? colors.muted : "#8A958F"), fontSize: 10, marginTop: 5 }, arrow: { color: colors.green, fontSize: 28 },
   pagination: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 7, paddingBottom: 8 },
-  pageButton: { minHeight: 42, minWidth: 105, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: colors.green, backgroundColor: "#fff" },
+  pageButton: { minHeight: 42, minWidth: 105, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: colors.green, backgroundColor: (appearance === "dark" ? colors.card : "#fff") },
   pageButtonText: { color: colors.green, fontWeight: "900" }, pageLabel: { color: colors.muted, fontWeight: "800" }, disabled: { opacity: .4 },
 });

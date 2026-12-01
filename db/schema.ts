@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const timestamps = {
   createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
@@ -236,15 +236,21 @@ export const financialMovements = sqliteTable("financial_movements", {
   occurredAt: text("occurred_at").notNull(), method: text("method"), playerId: text("player_id"), chargeId: text("charge_id"),
   paymentId: text("payment_id"), expenseId: text("expense_id"), status: text("status").notNull().default("ACTIVE"),
   createdByAdministratorId: text("created_by_administrator_id").notNull(), createdAt: text("created_at").notNull(),
+  paymentIdempotencyKey: text("payment_idempotency_key"),
 }, table => [
   uniqueIndex("financial_movement_payment_unique").on(table.paymentId).where(sql`${table.paymentId} IS NOT NULL`),
   uniqueIndex("financial_movement_expense_unique").on(table.expenseId).where(sql`${table.expenseId} IS NOT NULL AND ${table.status} = 'ACTIVE'`),
+  uniqueIndex("financial_movement_expense_operation_unique").on(table.scopeId, table.paymentIdempotencyKey).where(sql`${table.paymentIdempotencyKey} IS NOT NULL`),
   index("financial_movement_scope_date_idx").on(table.scopeId, table.occurredAt),
 ]);
 export const financialMonthlyClosures = sqliteTable("financial_monthly_closures", {
   id: text("id").primaryKey(), scopeId: text("scope_id").notNull().default("instance:1"), competence: text("competence").notNull(),
   snapshot: text("snapshot").notNull(), closedByAdministratorId: text("closed_by_administrator_id").notNull(), closedAt: text("closed_at").notNull(),
 }, table => [uniqueIndex("financial_monthly_closure_scope_competence_unique").on(table.scopeId, table.competence)]);
+
+export const financialWriteChecks = sqliteTable("financial_write_checks", {
+  violation: integer("violation").notNull(),
+}, table => [check("financial_write_conflict", sql`${table.violation} = 0`)]);
 
 export const careerConfiguration = sqliteTable("career_configuration", {
   id: integer("id").primaryKey().default(1), enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),

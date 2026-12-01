@@ -7,10 +7,11 @@ import {
   registerPayment, reopenMonth, reverseExpensePayment, reversePayment, saveSettings, toggleChargeExemption,
 } from "../../../lib/finance-service";
 
-const noStore = { "cache-control": "no-store" };
+const noStore = { "cache-control": "private, no-store", vary: "Cookie, Authorization" };
 
 export async function GET(request: Request) {
   if (!(await isFinanceEnabled())) return disabled();
+  request = financeAuthRequest(request);
   const viewer: any = await playerAccountRequired(request);
   if (!viewer) return Response.json({ error: "Não autorizado." }, { status: 401, headers: noStore });
   const parameters = new URL(request.url).searchParams;
@@ -22,8 +23,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!(await isFinanceEnabled())) return disabled();
+  request = financeAuthRequest(request);
   const admin: any = await staffRequired(request, "FINANCE_MANAGE");
-  if (!admin) return Response.json({ error: "Sem permissão para administrar o financeiro." }, { status: 403, headers: noStore });
+  if (!admin) {
+    if (!(await playerAccountRequired(request))) return Response.json({ error: "Não autorizado." }, { status: 401, headers: noStore });
+    return Response.json({ error: "Sem permissão para administrar o financeiro." }, { status: 403, headers: noStore });
+  }
   const payload = await request.json().catch(() => ({})) as any;
   try {
     const actions: Record<string, (body: any, account: any) => Promise<any>> = {
@@ -36,10 +41,17 @@ export async function POST(request: Request) {
       "cancel-recurring-expense": cancelRecurringExpense,
       "close-month": closeMonth, "reopen-month": reopenMonth,
     };
-    const handler = actions[String(payload.action || "")];
-    if (!handler) throw new FinanceError("Ação financeira inválida.");
-    return Response.json(await handler(payload, admin), { headers: noStore });
+    const action = String(payload?.action || "");
+    if (!Object.hasOwn(actions, action)) throw new FinanceError("Ação financeira inválida.");
+    return Response.json(await actions[action](payload, admin), { headers: noStore });
   } catch (error: any) { return failure(error); }
+}
+
+function financeAuthRequest(request: Request) {
+  if (!/^Bearer\s+/i.test(request.headers.get("authorization") || "") || !request.headers.has("cookie")) return request;
+  const headers = new Headers(request.headers);
+  headers.delete("cookie");
+  return new Request(request, { headers });
 }
 
 function failure(error: any) {

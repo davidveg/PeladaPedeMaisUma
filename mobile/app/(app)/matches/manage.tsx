@@ -5,9 +5,9 @@ import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, 
 import { apiFetch, jsonMutation } from "@/api";
 import { useAuth } from "@/auth";
 import { Button, Card, ErrorState, Field, Header, Screen } from "@/components";
-import { colors } from "@/theme";
+import { type MobilePalette } from "@/theme";
 import type { MatchListPayload, ScheduledMatch } from "@/types";
-import { useMobileBranding } from "@/branding";
+import { useMobileBranding, useThemedStyles } from "@/branding";
 import { hasPermission, MODERATOR_PERMISSIONS } from "@/moderator-permissions";
 
 export default function ManageMatch() {
@@ -22,6 +22,7 @@ export default function ManageMatch() {
 }
 
 function MatchForm({ existing, onSaved, onCancel }: { existing?: ScheduledMatch; onSaved(): Promise<void>; onCancel(): void }) {
+  const styles = useThemedStyles(createStyles);
   const { config: instance } = useMobileBranding();
   const [defaults] = useState(() => nextMatchDefaults(instance));
   const matchParts = existing ? dateParts(existing.matchAt) : defaults.match;
@@ -93,6 +94,6 @@ function brazilianDateTime(dateValue: string, timeValue: string) {
   if (year < 2020 || month < 1 || month > 12 || day < 1 || day > new Date(year, month, 0).getDate() || hour > 23 || minute > 59) return "";
   return `${date[3]}-${date[2]}-${date[1]}T${time[1]}:${time[2]}:00-03:00`;
 }
-const styles = StyleSheet.create({
+const createStyles = (colors: MobilePalette) => StyleSheet.create({
   content: { padding: 20, paddingBottom: 40 }, form: { gap: 14 }, help: { color: colors.muted, lineHeight: 20 }, error: { color: colors.danger, fontWeight: "800", backgroundColor: colors.dangerSoft, padding: 12, borderRadius: 10 }, switchRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 }, switchCopy: { flex: 1 }, switchTitle: { color: colors.text, fontWeight: "800", marginBottom: 4 },
 });

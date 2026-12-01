@@ -1,7 +1,9 @@
+import { useMobileBranding } from "./branding";
+import { mixColor } from "./theme";
 import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Button } from "./components";
-import { Avatar, MatchLink, Metric, MoreList, Note, Panel, Person, RecordCard, s } from "./statistics-ui";
+import { Avatar, MatchLink, Metric, MoreList, Note, Panel, Person, RecordCard, useStatisticsStyles } from "./statistics-ui";
 import { advancedHighlights, dateLabel, fmt, playerPartnerships, signed, type AdvancedStatistics, type Partnership, type PlayerStatistics, type StatsPlayer } from "./statistics";
 
 export const statisticsHelp = {
@@ -17,6 +19,7 @@ export const statisticsHelp = {
 };
 
 export function AdvancedOverview({ data, onPlayer }: { data: AdvancedStatistics; onPlayer(id: string): void }) {
+  const s = useStatisticsStyles();
   return <>
     <Panel title="Quem mais impactou o período">
       {advancedHighlights(data).map(item => <View key={item.label} style={s.separator}>
@@ -36,14 +39,16 @@ export function AdvancedOverview({ data, onPlayer }: { data: AdvancedStatistics;
 }
 
 export function PlayerAnalysis({ entry, partnerships }: { entry: PlayerStatistics; partnerships: Partnership[] }) {
+  const { palette, appearance } = useMobileBranding();
+  const s = useStatisticsStyles();
   const partner = playerPartnerships(partnerships, entry.player.id)[0];
   return <>
-    <View style={{ borderRadius: 16, backgroundColor: "#174B38", padding: 18, gap: 12, alignItems: "center" }}>
+    <View style={{ borderRadius: 16, backgroundColor: appearance === "dark" ? mixColor(palette.header, palette.card, .26) : "#174B38", padding: 18, gap: 12, alignItems: "center" }}>
       <Avatar player={entry.player} size={84}/>
       <Text style={[s.title, { color: "#FFF", textAlign: "center" }]}>{entry.player.displayName}</Text>
-      <Text style={{ color: "#E3F0E7", textAlign: "center" }}>{entry.position} · {entry.games} jogos</Text>
-      <Text style={{ color: "#DCFA6B", fontSize: 36, fontWeight: "900", textAlign: "center" }}>{entry.ipi ? fmt(entry.ipi.value) : "—"}<Text style={{ fontSize: 14 }}> / 100 IPI</Text></Text>
-      <Text style={{ color: "#E3F0E7", textAlign: "center", fontSize: 12 }}>Confiança: {entry.ipi?.confidence || "dados insuficientes"}</Text>
+      <Text style={{ color: (appearance === "dark" ? palette.text : "#E3F0E7"), textAlign: "center" }}>{entry.position} · {entry.games} jogos</Text>
+      <Text style={{ color: (appearance === "dark" ? palette.primary : "#DCFA6B"), fontSize: 36, fontWeight: "900", textAlign: "center" }}>{entry.ipi ? fmt(entry.ipi.value) : "—"}<Text style={{ fontSize: 14 }}> / 100 IPI</Text></Text>
+      <Text style={{ color: (appearance === "dark" ? palette.text : "#E3F0E7"), textAlign: "center", fontSize: 12 }}>Confiança: {entry.ipi?.confidence || "dados insuficientes"}</Text>
     </View>
     <View style={s.grid}>
       <Metric label="Aproveitamento" value={fmt(entry.utilization, 1, "%")}/>
@@ -62,7 +67,7 @@ export function PlayerAnalysis({ entry, partnerships }: { entry: PlayerStatistic
     <View style={s.separator}>
       <Text style={s.title}>Forma recente</Text>
       <Note>{entry.recent.games} de até {entry.recent.window} jogos · do mais antigo ao mais recente</Note>
-      <View style={[s.grid, { gap: 6 }]}>{entry.recent.sequence.map((result, index) => <View key={index} accessible accessibilityLabel={`Jogo ${index + 1}: ${result === "V" ? "vitória" : result === "E" ? "empate" : "derrota"}`} style={{ minWidth: 32, padding: 8, borderRadius: 10, backgroundColor: result === "V" ? "#21643F" : result === "D" ? "#AF3333" : "#57635E", alignItems: "center" }}><Text style={{ color: "#FFF", fontWeight: "800" }}>{result}</Text></View>)}</View>
+      <View style={[s.grid, { gap: 6 }]}>{entry.recent.sequence.map((result, index) => <View key={index} accessible accessibilityLabel={`Jogo ${index + 1}: ${result === "V" ? "vitória" : result === "E" ? "empate" : "derrota"}`} style={{ minWidth: 32, padding: 8, borderRadius: 10, backgroundColor: appearance === "dark" ? (result === "V" ? palette.successSoft : result === "D" ? palette.dangerSoft : palette.surface) : (result === "V" ? "#21643F" : result === "D" ? "#AF3333" : "#57635E"), alignItems: "center" }}><Text style={{ color: appearance === "dark" ? (result === "V" ? palette.success : result === "D" ? palette.danger : palette.text) : "#FFF", fontWeight: "800" }}>{result}</Text></View>)}</View>
       <View style={s.grid}>
         <Metric label="Aproveitamento recente" value={fmt(entry.recent.utilization, 1, "%")}/>
         <Metric label="Variação recente" value={signed(entry.recent.trend, " p.p.")} help={statisticsHelp.form}/>
@@ -76,6 +81,7 @@ export function PlayerAnalysis({ entry, partnerships }: { entry: PlayerStatistic
 }
 
 export function PlayerRanking({ entries }: { entries: PlayerStatistics[] }) {
+  const s = useStatisticsStyles();
   return <MoreList items={entries} render={(entry, index) => <View key={entry.player.id} style={s.separator}>
     <Person rank={index + 1} player={entry.player} detail={`${entry.position} · ${entry.games} jogos`}/>
     <View style={s.grid}>
@@ -87,27 +93,32 @@ export function PlayerRanking({ entries }: { entries: PlayerStatistics[] }) {
 }
 
 export function PartnershipCard({ pair, centerId }: { pair: Partnership; centerId?: string }) {
+  const { palette, appearance } = useMobileBranding();
+  const s = useStatisticsStyles();
   const players = centerId ? [pair.playerA.id === centerId ? pair.playerB : pair.playerA] : [pair.playerA, pair.playerB];
   return <View style={{ gap: 10 }}>
     {players.map(player => <Person key={player.id} player={player}/>)}
     <Text style={[s.text, { fontWeight: "800" }]}>{fmt(pair.chemistry)} / 100 de entrosamento</Text>
-    <View style={{ height: 6, borderRadius: 3, backgroundColor: "#DAE6DD", overflow: "hidden" }}><View style={{ height: "100%", width: `${Math.max(0, Math.min(100, pair.chemistry))}%`, backgroundColor: "#276F4E" }}/></View>
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: (appearance === "dark" ? palette.input : "#DAE6DD"), overflow: "hidden" }}><View style={{ height: "100%", width: `${Math.max(0, Math.min(100, pair.chemistry))}%`, backgroundColor: (appearance === "dark" ? palette.primary : "#276F4E") }}/></View>
     <Note>{pair.games} jogos · {pair.wins}V · {pair.draws}E · {pair.losses}D</Note>
     <Note>{fmt(pair.utilization, 1, "%")} de aproveitamento · saldo {signed(pair.plusMinus)} · confiança {fmt(pair.confidence, 1, "%")}</Note>
   </View>;
 }
 
 export function ChemistryNetwork({ player, pairs }: { player?: StatsPlayer; pairs: Partnership[] }) {
+  const { palette, appearance } = useMobileBranding();
+  const s = useStatisticsStyles();
   if (!player) return <Note>Selecione um jogador para consultar suas conexões.</Note>;
   return <View style={{ gap: 16 }}>
-    <View style={{ borderRadius: 14, backgroundColor: "#EAF3ED", padding: 16, gap: 10, alignItems: "center" }}>
+    <View style={{ borderRadius: 14, backgroundColor: (appearance === "dark" ? palette.surface : "#EAF3ED"), padding: 16, gap: 10, alignItems: "center" }}>
       <Avatar player={player} size={66}/><Text style={[s.title, { textAlign: "center" }]}>{player.displayName}</Text><Note>Parcerias no mesmo time</Note>
     </View>
-    <MoreList items={pairs} pageSize={8} render={pair => <View key={`${pair.playerA.id}:${pair.playerB.id}`} style={{ borderLeftWidth: 3, borderColor: "#90B49D", paddingLeft: 14, gap: 8 }}><PartnershipCard pair={pair} centerId={player.id}/></View>}/>
+    <MoreList items={pairs} pageSize={8} render={pair => <View key={`${pair.playerA.id}:${pair.playerB.id}`} style={{ borderLeftWidth: 3, borderColor: (appearance === "dark" ? palette.outline : "#90B49D"), paddingLeft: 14, gap: 8 }}><PartnershipCard pair={pair} centerId={player.id}/></View>}/>
   </View>;
 }
 
 export function BalanceAnalysis({ data }: { data: AdvancedStatistics }) {
+  const s = useStatisticsStyles();
   const { balance } = data;
   return <Panel title="Qualidade do balanceamento" help={statisticsHelp.balance}>
     <View style={s.grid}>
@@ -124,6 +135,7 @@ export function BalanceAnalysis({ data }: { data: AdvancedStatistics }) {
 }
 
 export function AdvancedRecords({ records }: { records: AdvancedStatistics["records"] }) {
+  const s = useStatisticsStyles();
   const router = useRouter();
   const aggregates = [
     { title: "Maior saldo acumulado", player: records.highestPlusMinus?.player, value: signed(records.highestPlusMinus?.plusMinus) },
