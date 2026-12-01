@@ -51,6 +51,9 @@ export EXPO_PRIMARY_COLOR="#0B3D2E"
 
 cd -- "$MOBILE_PATH"
 
+source "$MOBILE_PATH/scripts/ota-node.sh"
+validate_ota_node "$EXPO_APP_NAME"
+
 npx eas-cli@latest update \
   --channel preview \
   --environment preview \

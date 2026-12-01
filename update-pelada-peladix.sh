@@ -52,6 +52,9 @@ export EXPO_ADAPTIVE_BACKGROUND_COLOR="#FFFFFF"
 
 cd -- "$MOBILE_PATH"
 
+source "$MOBILE_PATH/scripts/ota-node.sh"
+validate_ota_node "$EXPO_APP_NAME"
+
 npx eas-cli@latest update \
   --channel preview \
   --environment preview \
