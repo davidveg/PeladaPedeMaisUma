@@ -48,7 +48,7 @@ export function MatchSelectionBallot({ players, requirements, voterId, busy, dis
   return <section className="match-selection-ballot">
     <div><h2>Seleção da partida</h2><p>Toque numa vaga para escolher quem se destacou naquela posição.</p></div>
     <Field>
-      {requirements.map(({ position, slots, required }) => <section className="match-selection-line" key={position} aria-label={position}>
+      {requirements.filter(row => row.slots > 0).map(({ position, slots, required }) => <section className="match-selection-line" key={position} aria-label={position}>
         <h3>{position}</h3>
         <div className="match-selection-slots">
           {Array.from({ length: slots }, (_, index) => {
@@ -64,7 +64,7 @@ export function MatchSelectionBallot({ players, requirements, voterId, busy, dis
       </section>)}
     </Field>
     <div className="match-selection-actions">
-      <div><strong role="status">{picks.length} de {total} escolhidos</strong>{total < nominal && <p>Preencha as vagas com candidatos disponíveis. As demais ficam vazias.</p>}</div>
+      <div><strong role="status">{total ? `${picks.length} de ${total} escolhidos` : "Sem candidatos disponíveis para o seu voto"}</strong>{total > 0 && total < nominal && <p>Preencha as vagas com candidatos disponíveis. As demais ficam vazias.</p>}</div>
       <button type="button" className="primary" disabled={disabled || busy || !total || picks.length !== total} onClick={() => onSubmit(picks)}>{busy ? "Enviando…" : "Confirmar voto"}</button>
     </div>
     <dialog ref={dialog} className="match-selection-picker" onClose={() => setPicker(null)} aria-labelledby="match-selection-picker-title">
@@ -92,7 +92,7 @@ export function MatchSelectionResultField({ entries, players, formation = matchS
   return <section className="match-selection-result" aria-label="Seleção da partida">
     <h3>Seleção da partida</h3>
     <Field>
-      {formation.map(({ position, slots }) => {
+      {formation.filter(row => row.slots > 0).map(({ position, slots }) => {
         const row = entries.filter(entry => entry.position === position);
         return <section className="match-selection-line" key={position} aria-label={position}>
           <h3>{position}</h3>

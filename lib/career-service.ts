@@ -1,5 +1,5 @@
 import { audit, db, ensureDb } from "./database";
-import { careerConfigFromRow, defaultCareerConfig, matchWinner, rankCareerRecognition, rankCareerVotes, teamMomentumForResult, type CareerConfig } from "./career";
+import { careerConfigFromRow, defaultCareerConfig, matchWinner, monthlyTeamFormation, rankCareerRecognition, rankCareerVotes, teamMomentumForResult, type CareerConfig } from "./career";
 import { logEvent } from "./logger";
 import { validateMatchContributions, type MatchContributionInput } from "./match-contributions";
 import { notifyOpenCareerVote } from "./push-notifications";
@@ -7,7 +7,7 @@ import { ensureCareerSeasonCurrent } from "./career-season";
 import { tryFinalizeMonthlyAwardAfterMatch } from "./career-awards";
 import { buildParticipationSnapshot, effectiveParticipation, participationSummary, type MatchParticipationInput } from "./match-participation";
 
-import { careerVotingMode, matchSelectionFormation, parseSelectionPicks, rankMatchSelection, validateSelectionPicks } from "./match-selection";
+import { careerVotingMode, matchSelectionFormationFromMonthly, parseSelectionPicks, rankMatchSelection, validateSelectionPicks } from "./match-selection";
 
 export async function getCareerConfig() { await ensureDb(); await ensureCareerSeasonCurrent(); return careerConfigFromRow(await db().prepare(`SELECT * FROM career_configuration WHERE id=1`).first()); }
 
@@ -42,7 +42,7 @@ export async function createCareerMatch(separationId: string, blueScore: number,
   if(applyAttendanceBonus&&(attendanceBonusReason.length<3||attendanceBonusReason.length>160))throw new Error("Informe um motivo entre 3 e 160 caracteres para o bônus especial.");
   const attendanceBonusValue=applyAttendanceBonus?Number(config.attendanceBonusDefaultValue):null;
   const winnerTeam=matchWinner(blueScore,yellowScore),id=crypto.randomUUID(),token=[...crypto.getRandomValues(new Uint8Array(24))].map(value=>value.toString(16).padStart(2,"0")).join(""),now=new Date(),closesAt=new Date(now.getTime()+config.votingDays*86400000);
-  const statements=[db().prepare(`INSERT INTO career_matches (id,separation_id,blue_score,yellow_score,winner_team,voting_token,status,closes_at,closed_at,created_by_administrator_id,config_snapshot,results_snapshot,participation_snapshot,attendance_bonus_value,attendance_bonus_reason,attendance_bonus_applied_at,attendance_bonus_applied_by_administrator_id,team_momentum_applied,votes_momentum_applied,created_at,updated_at) VALUES (?,?,?,?,?,?,'OPEN',?,NULL,?,?,NULL,?,?,?,?,?,1,0,?,?)`).bind(id,separationId,blueScore,yellowScore,winnerTeam,token,closesAt.toISOString(),administratorId,JSON.stringify(careerVotingMode(config)==="MATCH_SELECTION" ? {...config,matchSelectionFormation} : config),JSON.stringify(participation),attendanceBonusValue,applyAttendanceBonus?attendanceBonusReason:null,applyAttendanceBonus?now.toISOString():null,applyAttendanceBonus?administratorId:null,now.toISOString(),now.toISOString())];
+  const statements=[db().prepare(`INSERT INTO career_matches (id,separation_id,blue_score,yellow_score,winner_team,voting_token,status,closes_at,closed_at,created_by_administrator_id,config_snapshot,results_snapshot,participation_snapshot,attendance_bonus_value,attendance_bonus_reason,attendance_bonus_applied_at,attendance_bonus_applied_by_administrator_id,team_momentum_applied,votes_momentum_applied,created_at,updated_at) VALUES (?,?,?,?,?,?,'OPEN',?,NULL,?,?,NULL,?,?,?,?,?,1,0,?,?)`).bind(id,separationId,blueScore,yellowScore,winnerTeam,token,closesAt.toISOString(),administratorId,JSON.stringify(careerVotingMode(config)==="MATCH_SELECTION" ? {...config,matchSelectionFormation:matchSelectionFormationFromMonthly(monthlyTeamFormation(config))} : config),JSON.stringify(participation),attendanceBonusValue,applyAttendanceBonus?attendanceBonusReason:null,applyAttendanceBonus?now.toISOString():null,applyAttendanceBonus?administratorId:null,now.toISOString(),now.toISOString())];
   const deltaFor=(team:"BLUE"|"YELLOW")=>winnerTeam==="DRAW"?0:winnerTeam===team?config.winnerBonus:config.loserPenalty;
   for(const playerId of blueIds) statements.push(db().prepare(`UPDATE players SET momentum=ROUND(momentum+?,3),result_momentum=ROUND(result_momentum+?,3),updated_at=? WHERE id=?`).bind(deltaFor("BLUE"),deltaFor("BLUE"),now.toISOString(),playerId));
   for(const playerId of yellowIds) statements.push(db().prepare(`UPDATE players SET momentum=ROUND(momentum+?,3),result_momentum=ROUND(result_momentum+?,3),updated_at=? WHERE id=?`).bind(deltaFor("YELLOW"),deltaFor("YELLOW"),now.toISOString(),playerId));

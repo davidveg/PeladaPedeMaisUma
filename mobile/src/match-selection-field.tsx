@@ -20,7 +20,7 @@ export function MatchSelectionField({ formation, renderSlot }: {
       <View style={styles.stripes}>{Array.from({ length: 8 }, (_, index) => <View key={index} style={{ flex: 1, backgroundColor: index % 2 ? "#276f47" : "#226841" }}/>)}</View>
       <View style={styles.middle}/><View style={styles.circle}/><View style={styles.topBox}/><View style={styles.bottomBox}/>
     </View>
-    {formation.map(({ position, slots }) => <View key={position} style={styles.row}>
+    {formation.filter(row => row.slots > 0).map(({ position, slots }) => <View key={position} style={styles.row}>
       <Text accessibilityRole="header" style={styles.position}>{position}</Text>
       <View style={styles.slots}>{Array.from({ length: slots }, (_, index) => (
         <View key={index} style={styles.slot}>{renderSlot(position, index)}</View>
@@ -56,8 +56,8 @@ const styles = StyleSheet.create({
   bottomBox: { position: "absolute", bottom: -1, height: "11%", width: "45%", borderWidth: 1, borderColor: "#FFFFFF80" },
   row: { alignItems: "center", gap: 4 },
   position: { color: "#fff", backgroundColor: "#0d3927", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, fontWeight: "800" },
-  slots: { flexDirection: "row", justifyContent: "center", width: "100%", gap: 8 },
-  slot: { flex: 1, maxWidth: 165, minWidth: 0 },
+  slots: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", width: "100%", gap: 8 },
+  slot: { flexBasis: 68, flexGrow: 1, maxWidth: 165, minWidth: 0 },
   avatar: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: "#E4EEE8", backgroundColor: "#153f31" },
   fallback: { alignItems: "center", justifyContent: "center" },
   empty: { borderStyle: "dashed" },

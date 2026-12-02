@@ -207,8 +207,8 @@ function SelectionVoting({ data, busy, onSubmit }: { data: VoteContext; busy: bo
         <SelectionPlayerLabel name={vacant ? "Sem candidato" : player?.displayName || "Escolher"}/>
       </Pressable>;
     }}/>
-    <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontWeight: "800" }}>{picks.length} de {total} escolhidos</Text>
-    {total < nominal && <Text style={{ color: colors.muted }}>Preencha as vagas com candidatos disponíveis. As demais ficam vazias.</Text>}
+    <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontWeight: "800" }}>{total ? `${picks.length} de ${total} escolhidos` : "Sem candidatos disponíveis para o seu voto"}</Text>
+    {total > 0 && total < nominal && <Text style={{ color: colors.muted }}>Preencha as vagas com candidatos disponíveis. As demais ficam vazias.</Text>}
     <Button title="Confirmar voto" busy={busy} disabled={!total || picks.length !== total} onPress={() => {
       Alert.alert("Confirmar voto?", "O voto será registrado para esta partida.", [
         { text: "Revisar", style: "cancel" },

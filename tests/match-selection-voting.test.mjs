@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createSelfhostBindings } from "../server/selfhost-runtime.mjs";
-import { rankMatchSelection } from "../lib/match-selection.ts";
+import { matchSelectionFormationFromMonthly, rankMatchSelection, selectionRequirements, validateSelectionPicks } from "../lib/match-selection.ts";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -31,7 +31,23 @@ test("apuração mantém as vagas por posição e resolve empates na última vag
   assert.equal(result.length, 3);
 });
 
-test("formato da partida é preservado entre web e app; seleção e derrota atualizam saldos distintos", async () => {
+test("posições com zero vagas ficam fora do voto e da apuração", async () => {
+  const formation = matchSelectionFormationFromMonthly({ goalkeepers: 0, defenders: 1, midfielders: 0, attackers: 0 });
+  const players = [
+    { id: "voter", selectionPosition: "Defesa" },
+    { id: "candidate", selectionPosition: "Defesa" },
+    { id: "keeper", selectionPosition: "Goleiro" },
+  ];
+  const picks = [{ playerId: "candidate", position: "Defesa" }];
+  const extra = { playerId: "keeper", position: "Goleiro" };
+  assert.deepEqual(selectionRequirements(players, "voter", formation).map(row => row.required), [0, 0, 1, 0]);
+  assert.equal(validateSelectionPicks(picks, players, "voter", true, formation), true);
+  assert.equal(validateSelectionPicks([...picks, extra], players, "voter", true, formation), false);
+  assert.deepEqual(await rankMatchSelection([[...picks, extra]], "match", .1, formation),
+    [{ ...picks[0], votes: 1, momentum: .1 }]);
+});
+
+test("formação mensal fica gravada por partida; votos e momentum são consistentes entre web e app", async () => {
   const directory = await mkdtemp(join(tmpdir(), "ppm-selection-vote-"));
   const bindings = await createSelfhostBindings(directory);
   setRuntimeBindings({ ...bindings, APP_BASE_URL: "https://pelada.example" });
@@ -39,13 +55,13 @@ test("formato da partida é preservado entre web e app; seleção e derrota atua
     await ensureDb();
     const now = new Date().toISOString(), expires = "2099-01-01T00:00:00.000Z";
     const players = [["a", "Goleiro"], ["b", "Ataque"], ["c", "Ataque"], ["d", "Meio-campo"],
-      ["e", "Meio-campo"], ["f", "Meio-campo"], ["g", "Defesa"], ["h", "Defesa"]]
+      ["e", "Meio-campo"], ["f", "Meio-campo"], ["g", "Defesa"], ["h", "Defesa"], ["i", "Meio-campo"]]
       .map(([id, primaryPosition]) => ({ id, primaryPosition, displayName: id.toUpperCase() }));
     for (const player of players) {
       await db().prepare(`INSERT INTO players (id,full_name,display_name,primary_position,speed,skill,created_at,updated_at)
         VALUES (?,?,?,?,3,3,?,?)`).bind(player.id, player.displayName, player.displayName, player.primaryPosition, now, now).run();
     }
-    const blueIds = ["a", "b", "d", "g"], yellowIds = ["c", "e", "f", "h"];
+    const blueIds = ["a", "b", "d", "g"], yellowIds = ["c", "e", "f", "h", "i"];
     const lineup = { blue: players.filter(player => blueIds.includes(player.id)), yellow: players.filter(player => yellowIds.includes(player.id)) };
     for (const id of ["classic", "selection"]) {
       await db().prepare(`INSERT INTO team_separations (id,match_title,original_text,snapshot,balance_score,balance_classification,confirmed_at,created_at,updated_at)
@@ -72,11 +88,11 @@ test("formato da partida é preservado entre web e app; seleção e derrota atua
     const participation = { reviewed: true, blueIds, yellowIds };
     const classic = await service.createCareerMatch("classic", 0, 0, "admin", [], participation);
     await db().prepare(`UPDATE career_matches SET config_snapshot=json_remove(config_snapshot,'$.votingMode') WHERE id=?`).bind(classic.id).run();
-    await setConfig({ votingMode: "MATCH_SELECTION", matchSelectionBonus: .12, winnerBonus: .2, loserPenalty: -.15 });
+    await setConfig({ votingMode: "MATCH_SELECTION", matchSelectionBonus: .12, winnerBonus: .2, loserPenalty: -.15, monthlyTeamMidfielders: 3, monthlyTeamAttackers: 1 });
     const selection = await service.createCareerMatch("selection", 1, 0, "admin", [], {
       ...participation, selectionPositions: { f: "Defesa" },
     });
-    await setConfig({ votingMode: "CLASSIC", matchSelectionBonus: .25, loserPenalty: -.3 });
+    await setConfig({ votingMode: "CLASSIC", matchSelectionBonus: .25, loserPenalty: -.3, monthlyTeamMidfielders: 2, monthlyTeamAttackers: 2 });
 
     const classicBody = { token: classic.votingToken, motmFirstId: "b", motmSecondId: "c", motmThirdId: "d",
       dotmFirstId: "e", dotmSecondId: "f", dotmThirdId: "g", partnerId: "b", fairPlayId: "d", defenseId: "g" };
@@ -89,10 +105,11 @@ test("formato da partida é preservado entre web e app; seleção e derrota atua
     const state = await (await vote.GET(request(selectionUrl, mobileHeaders))).json();
     assert.equal(state.match.config.votingMode, "MATCH_SELECTION");
     assert.equal(state.players.find(player => player.id === "f").selectionPosition, "Defesa");
-    assert.deepEqual(state.selectionRequirements.map(row => row.required), [2, 2, 2, 0]);
+    assert.deepEqual(state.match.config.matchSelectionFormation.map(row => row.slots), [1, 3, 2, 1]);
+    assert.deepEqual(state.selectionRequirements.map(row => row.required), [1, 3, 2, 0]);
     assert.equal((await vote.GET(request(selectionUrl, { authorization: mobileHeaders.authorization }))).status, 426);
 
-    const selectionPicks = [ ["b", "Ataque"], ["c", "Ataque"], ["d", "Meio-campo"], ["e", "Meio-campo"], ["f", "Defesa"], ["g", "Defesa"] ]
+    const selectionPicks = [ ["b", "Ataque"], ["d", "Meio-campo"], ["e", "Meio-campo"], ["i", "Meio-campo"], ["f", "Defesa"], ["g", "Defesa"] ]
       .map(([playerId, position]) => ({ playerId, position }));
     const body = { token: selection.votingToken, selectionPicks };
     const send = (headers, ballot) => vote.POST(request("/api/career/vote", headers, "POST", ballot));
@@ -111,6 +128,8 @@ test("formato da partida é preservado entre web e app; seleção e derrota atua
     const final = (closed.status === "fulfilled" ? closed : competingClose).value;
     assert.equal(final.results.voteCount, 1);
     assert.equal(final.results.matchSelection.length, 6);
+    assert.equal(final.results.matchSelection.filter(entry => entry.position === "Meio-campo").length, 3);
+    assert.equal(final.results.matchSelection.filter(entry => entry.position === "Ataque").length, 1);
     assert.equal(final.results.defense, undefined);
     assert.equal(final.results.matchSelection.find(entry => entry.playerId === "f").momentum, .12);
     assert.equal((await send(webHeaders, body)).status, 409);

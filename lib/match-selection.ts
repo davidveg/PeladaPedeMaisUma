@@ -1,3 +1,4 @@
+import type { MonthlyTeamFormation } from "./career";
 import type { Position } from "./football";
 
 export type CareerVotingMode = "CLASSIC" | "MATCH_SELECTION";
@@ -17,6 +18,15 @@ export function careerVotingMode(config?: { votingMode?: unknown } | null): Care
 }
 
 export type MatchSelectionFormation = readonly { position: Position; slots: number }[];
+
+export function matchSelectionFormationFromMonthly(formation: MonthlyTeamFormation): MatchSelectionFormation {
+  return [
+    { position: "Ataque", slots: formation.attackers },
+    { position: "Meio-campo", slots: formation.midfielders },
+    { position: "Defesa", slots: formation.defenders },
+    { position: "Goleiro", slots: formation.goalkeepers },
+  ];
+}
 
 export function isSelectionPosition(value: unknown): value is Position {
   return matchSelectionFormation.some(row => row.position === value);
@@ -44,7 +54,7 @@ export function validateSelectionPicks(value: unknown, players: SelectionPlayer[
   const seen = new Set<string>();
   for (const pick of value) {
     if (!pick || typeof pick.playerId !== "string" || pick.playerId === voterId || seen.has(pick.playerId) ||
-        !isSelectionPosition(pick.position) || !players.some(player => player.id === pick.playerId && player.selectionPosition === pick.position)) return false;
+        !formation.some(row => row.position === pick.position && row.slots > 0) || !players.some(player => player.id === pick.playerId && player.selectionPosition === pick.position)) return false;
     seen.add(pick.playerId);
   }
   if (!seen.size) return false;
@@ -66,6 +76,7 @@ export function parseSelectionPicks(value: string | null): SelectionPick[] {
 export async function rankMatchSelection(ballots: SelectionPick[][], matchId: string, momentum: number, formation: MatchSelectionFormation = matchSelectionFormation): Promise<SelectionResult[]> {
   const results: SelectionResult[] = [];
   for (const { position, slots } of formation) {
+    if (slots === 0) continue;
     const totals = new Map<string, number>();
     for (const ballot of ballots) {
       for (const pick of ballot) if (pick.position === position) totals.set(pick.playerId, (totals.get(pick.playerId) ?? 0) + 1);
