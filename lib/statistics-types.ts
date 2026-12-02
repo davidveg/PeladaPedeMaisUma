@@ -1,3 +1,5 @@
+import type { SelectionPick } from "./match-selection.ts";
+
 export type StatisticsPosition = "Goleiro" | "Defesa" | "Meio-campo" | "Ataque";
 
 export type AdvancedStatisticsPlayer = {
@@ -31,6 +33,7 @@ export type AdvancedStatisticsMatch = {
   contributions: StatisticsContributionFact[];
   contributionsAvailable?: boolean;
   votes: StatisticsVoteFact[];
+  selectionVotes?: { voterPlayerId: string; picks: SelectionPick[] }[];
   prediction?: {
     blueStrength: number | null;
     yellowStrength: number | null;

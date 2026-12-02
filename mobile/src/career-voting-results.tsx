@@ -1,3 +1,4 @@
+import { defaultSelectionFormation, formatSelectionMomentum, MatchSelectionField, SelectionAvatar, SelectionPlayerLabel } from "./match-selection-field";
 import { Text, View } from "react-native";
 import { Card } from "./components";
 import { useMobileBranding } from "./branding";
@@ -6,15 +7,28 @@ import type { CareerResultEntry, Separation } from "./types";
 export function CareerVotingResults({ item }: { item: Separation }) {
   const { palette: colors } = useMobileBranding();
   const results = item.career?.results;
-  const names = Object.fromEntries([...item.snapshot.blue, ...item.snapshot.yellow].map(player => [player.id, player.displayName]));
+  const participation = item.career?.participation;
+  const players = [...(participation?.blue || item.snapshot.blue), ...(participation?.yellow || item.snapshot.yellow)];
+  const byId = new Map(players.map(player => [player.id, player]));
+  const names = Object.fromEntries(players.map(player => [player.id, player.displayName]));
+  const selectionVoting = item.career?.config?.votingMode === "MATCH_SELECTION" || Boolean(results?.matchSelection);
   const voteCount = Number(results?.voteCount || 0);
   return <Card style={{ gap: 14 }}>
     <View style={{ gap: 4 }}>
       <Text style={{ color: colors.success, fontSize: 12, fontWeight: "900", letterSpacing: 1 }}>VOTAÇÃO ENCERRADA</Text>
-      <Text style={{ color: colors.text, fontSize: 21, fontWeight: "900" }}>Resultado final da votação</Text>
+      <Text style={{ color: colors.text, fontSize: 21, fontWeight: "900" }}>{selectionVoting ? "Seleção da partida" : "Resultado final da votação"}</Text>
       <Text style={{ color: colors.muted }}>{voteCount ? `${voteCount} ${voteCount === 1 ? "voto contabilizado" : "votos contabilizados"}.` : "Encerrada sem votos válidos."}</Text>
     </View>
-    {voteCount ? <>
+    {voteCount && selectionVoting ? <MatchSelectionField formation={item.career?.config?.matchSelectionFormation || defaultSelectionFormation} renderSlot={(position, index) => {
+      const entry = results?.matchSelection?.filter(candidate => candidate.position === position)[index];
+      const player = entry && byId.get(entry.playerId);
+      return <View style={{ alignItems: "center", gap: 4, padding: 3 }}>
+        <SelectionAvatar player={entry ? player || {} : undefined} vacant={!entry}/>
+        <SelectionPlayerLabel name={entry ? player?.displayName || "Jogador" : "Vaga vazia"}>
+          {entry ? `${entry.votes} ${entry.votes === 1 ? "voto" : "votos"} · ${formatSelectionMomentum(entry.momentum)} momentum` : null}
+        </SelectionPlayerLabel>
+      </View>;
+    }}/> : voteCount ? <>
       <ResultPodium title="Man of the Match" entries={results?.motm || []} names={names} positive/>
       <ResultPodium title="Flop of the Match" entries={results?.dotm || []} names={names}/>
       <RecognitionResult icon="🤝" title="Parceiro da rodada" entry={results?.partner?.[0]} names={names}/>

@@ -26,7 +26,7 @@ export default function MatchVotingSharing({ item }: { item: any }) {
       results: item.career.results, names: Object.fromEntries([...(item.career.participation?.blue || item.snapshot.blue), ...(item.career.participation?.yellow || item.snapshot.yellow)].map((p: any) => [p.id, p.displayName])),
       separationUrl: `${window.location.origin}/partidas?separation=${encodeURIComponent(item.id)}&tab=voting`,
       siteName: brand.siteName, teamBlueName: brand.teamBlueName, teamYellowName: brand.teamYellowName,
-    }) : buildWhatsAppVotingMessage({ matchTitle: item.matchTitle, votingUrl: votingUrl(), closesAt: item.career.closesAt, siteName: brand.siteName });
+    }) : buildWhatsAppVotingMessage({ matchTitle: item.matchTitle, votingUrl: votingUrl(), closesAt: item.career.closesAt, siteName: brand.siteName, votingMode: item.career.config?.votingMode });
     window.open(buildWhatsAppShareUrl(text), "_blank", "noopener,noreferrer");
   }
   return <div className="match-voting-sharing"><div className="result-actions"><button className="ghost" onClick={copy}>Copiar link da votação</button>{!closed && <button className="ghost" onClick={showQr}>{qr ? "Ocultar QR Code" : "Ver QR Code"}</button>}<button className="primary whatsapp-button" onClick={share}><WhatsAppIcon/>{closed ? "Compartilhar resultado" : "Compartilhar votação"}</button></div>{qr && <img src={qr} width="220" height="220" alt="QR Code para a votação desta partida"/>}{message && <p role="status">{message}</p>}</div>;

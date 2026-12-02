@@ -6,6 +6,9 @@ import { BrandedLoading } from "../components/BrandedLoading";
 import { PlayerPhoto } from "../components/PlayerPhoto";
 import { PlayerPhotoSelect } from "../components/PlayerPhotoSelect";
 
+import { careerVotingMode, type SelectionPick } from "../../lib/match-selection";
+import { MatchSelectionBallot, MatchSelectionResultField } from "../components/MatchSelectionField";
+
 const podiumFields = ["motmThirdId", "motmSecondId", "motmFirstId", "dotmThirdId", "dotmSecondId", "dotmFirstId"] as const;
 const recognitionFields = ["partnerId", "fairPlayId", "defenseId"] as const;
 const fields = [...podiumFields, ...recognitionFields] as const;
@@ -70,25 +73,32 @@ export default function VotingApp({ votingToken, embedded = false }: { votingTok
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setError("");
-    setMessage("");
     if (fields.some(field => !votes[field])) {
       setError("Preencha os seis lugares do pódio e os três reconhecimentos da rodada.");
       return;
     }
+    await sendVote(votes);
+  }
+
+  async function sendVote(payloadFields: Record<Field, string> | { selectionPicks: SelectionPick[] }) {
+    setError("");
+    setMessage("");
     setBusy(true);
     try {
       const payload = await api("/api/career/vote", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, ...votes }),
+        body: JSON.stringify({ token, ...payloadFields }),
       });
       setMessage(payload.message);
       setVotes(emptyVotes());
       await load();
     } catch (cause: any) {
       if (cause.status === 401) await load();
-      else setError(cause.message);
+      else {
+        setError(cause.message);
+        if (cause.status === 409) await load().catch(() => null);
+      }
     } finally {
       setBusy(false);
     }
@@ -113,6 +123,7 @@ export default function VotingApp({ votingToken, embedded = false }: { votingTok
   if (!data) return <Container className={embedded ? "vote-page match-vote-embedded" : "vote-page"}>{error ? <div className="vote-card"><b>{error}</b></div> : <BrandedLoading variant={embedded ? "inline" : "panel"} message="Carregando votação…"/>}</Container>;
 
   const match = data.match;
+  const selectionVoting = careerVotingMode(match.config) === "MATCH_SELECTION";
   const closed = match.status === "CLOSED";
   const viewer = data.viewer || {};
 
@@ -126,7 +137,7 @@ export default function VotingApp({ votingToken, embedded = false }: { votingTok
         </div>
         {data.showContributions && match.contributions?.length > 0 && <VoteContributions contributions={match.contributions} />}
         {!data.enabled && !closed && <div className="alert">O Modo Carreira está temporariamente desativado. Nenhum voto pode ser enviado agora.</div>}
-        {closed ? <ClosedResults match={match} names={names} /> : (
+        {closed ? <ClosedResults match={match} names={names} players={data.players} /> : match.status === "FINALIZING" ? <p role="status">A apuração está em andamento.</p> : (
           <section className="career-vote-area">
             <div className="vote-deadline">Votação aberta até <b>{new Date(match.closesAt).toLocaleString("pt-BR")}</b></div>
             {error && <div className="alert error" role="alert">{error}</div>}
@@ -156,6 +167,12 @@ export default function VotingApp({ votingToken, embedded = false }: { votingTok
                 onLogout={logout}
                 busy={busy}
               />
+            ) : selectionVoting ? (
+              <div className="career-vote-form">
+                <VoteIdentity player={viewer.player} onLogout={logout} busy={busy} />
+                <MatchSelectionBallot key={token} players={data.players} requirements={data.selectionRequirements || []} voterId={voterPlayerId}
+                  busy={busy} disabled={!viewer.canVote} onSubmit={selectionPicks => void sendVote({ selectionPicks })} />
+              </div>
             ) : (
               <form className="career-vote-form" onSubmit={submit}>
                 <VoteIdentity player={viewer.player} onLogout={logout} busy={busy} />
@@ -253,8 +270,15 @@ function RecognitionVotes({ votes, setVotes, options }: any) {
   return <fieldset className="vote-podium vote-recognitions"><legend>Reconhecimentos da rodada<small>Uma escolha por categoria · todos os votos têm o mesmo peso</small></legend><div>{categories.map(category=><div className="vote-recognition-field" key={category.field}><span aria-hidden="true">{category.icon}</span><div><b>{category.title}</b><small>{category.description}</small><PlayerPhotoSelect label={category.title} value={votes[category.field]} players={options(category.field)} onChange={(playerId:string)=>setVotes((current:any)=>({...current,[category.field]:playerId}))}/></div></div>)}</div></fieldset>;
 }
 
-function ClosedResults({ match, names }: any) {
+function ClosedResults({ match, names, players }: any) {
   const results = match.results;
+  if (careerVotingMode(match.config) === "MATCH_SELECTION") {
+    return <div className="vote-closed"><span>✓ VOTAÇÃO ENCERRADA</span>
+      {results?.voteCount ? <><p>{results.voteCount} {results.voteCount === 1 ? "voto contabilizado" : "votos contabilizados"}. Empates na última vaga são decididos por sorteio reproduzível.</p>
+        <MatchSelectionResultField entries={results.matchSelection || []} players={players} formation={match.config?.matchSelectionFormation}/>
+      </> : <p>A votação foi encerrada sem votos válidos.</p>}
+    </div>;
+  }
   return <div className="vote-closed"><span>✓ VOTAÇÃO ENCERRADA</span><h2>Resultado final</h2><p>Os votos são finais e o momentum já foi aplicado aos jogadores.</p>{!results?.voteCount ? <div className="empty">A votação foi encerrada sem votos válidos.</div> : <><div className="career-results"><ResultPodium title="Man of the Match" entries={results.motm} names={names} /><ResultPodium title="Flop of the Match" entries={results.dotm} names={names} /></div><div className="recognition-results"><RecognitionResult icon="🤝" title="Parceiro da rodada" entries={results.partner} names={names}/><RecognitionResult icon="🟢" title="Fair Play" entries={results.fairPlay} names={names}/><RecognitionResult icon="🧤" title="Defesa da rodada" entries={results.defense} names={names}/></div></>}</div>;
 }
 

@@ -253,6 +253,7 @@ export const financialWriteChecks = sqliteTable("financial_write_checks", {
 }, table => [check("financial_write_conflict", sql`${table.violation} = 0`)]);
 
 export const careerConfiguration = sqliteTable("career_configuration", {
+  votingMode: text("voting_mode").notNull().default("CLASSIC"), matchSelectionBonus: real("match_selection_bonus").notNull().default(.1),
   id: integer("id").primaryKey().default(1), enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   trackContributions: integer("track_contributions", { mode: "boolean" }).notNull().default(true),
   cardTiersEnabled: integer("card_tiers_enabled", { mode: "boolean" }).notNull().default(false),
@@ -289,6 +290,16 @@ export const careerVotes = sqliteTable("career_votes", {
   dotmThirdId: text("dotm_third_id").notNull(), dotmSecondId: text("dotm_second_id").notNull(), dotmFirstId: text("dotm_first_id").notNull(), createdAt: text("created_at").notNull(),
   partnerId: text("partner_id"), fairPlayId: text("fair_play_id"), defenseId: text("defense_id"),
 }, table => [uniqueIndex("career_votes_match_voter_unique").on(table.careerMatchId, table.voterPlayerId)]);
+
+export const careerSelectionVotes = sqliteTable("career_selection_votes", {
+  id: text("id").primaryKey(), careerMatchId: text("career_match_id").notNull(), voterPlayerId: text("voter_player_id").notNull(),
+  voterAccountType: text("voter_account_type").notNull(), voterAccountId: text("voter_account_id").notNull(),
+  selectionPicks: text("selection_picks").notNull(), createdAt: text("created_at").notNull(),
+}, table => [
+  uniqueIndex("career_selection_votes_match_voter_unique").on(table.careerMatchId, table.voterPlayerId),
+  uniqueIndex("career_selection_votes_match_account_unique").on(table.careerMatchId, table.voterAccountType, table.voterAccountId),
+  index("career_selection_votes_player_idx").on(table.voterPlayerId),
+]);
 
 export const careerMatchContributions = sqliteTable("career_match_contributions", {
   id: text("id").primaryKey(), careerMatchId: text("career_match_id").notNull(), scorerPlayerId: text("scorer_player_id").notNull(),

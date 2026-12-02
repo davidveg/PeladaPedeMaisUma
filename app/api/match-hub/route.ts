@@ -88,10 +88,12 @@ async function enrichDetail(item: MatchHubItem, playerId: string): Promise<Match
       const separation: any = await db().prepare(`SELECT snapshot FROM team_separations WHERE id=?`).bind(item.separationId).first();
       const participation = career.participation_snapshot ? JSON.parse(career.participation_snapshot) : JSON.parse(separation?.snapshot || "{}");
       const participant = [...(participation.blue || []), ...(participation.yellow || [])].some((player: any) => String(player.id) === playerId);
-      const voted = participant ? Boolean(await db().prepare(`SELECT id FROM career_votes WHERE career_match_id=? AND voter_player_id=?`).bind(career.id, playerId).first()) : false;
+      const voted = participant ? Boolean(await db().prepare(`SELECT id FROM career_ballots WHERE career_match_id=? AND voter_player_id=?`).bind(career.id, playerId).first()) : false;
       viewerVoteStatus = career.status === "CLOSED" ? "CLOSED" : !participant ? "NOT_PARTICIPANT" : voted ? "DONE" : "AVAILABLE";
       if (career.status === "CLOSED" && career.results_snapshot) {
         const results = JSON.parse(career.results_snapshot), awards = [["partner","Parceiro da rodada"],["fairPlay","Fair Play"],["defense","Defesa da rodada"]] as const;
+        const election = results?.matchSelection?.find((entry: { playerId: string; position: string }) => entry.playerId === playerId);
+        if (election) personalHighlights.push(`Você entrou na Seleção da partida · ${election.position}.`);
         if (results?.motm?.[0]?.playerId === playerId) personalHighlights.push("Você foi o Man of the Match.");
         for (const [key, label] of awards) if (results?.[key]?.[0]?.playerId === playerId) personalHighlights.push(`Você recebeu o reconhecimento de ${label}.`);
       }

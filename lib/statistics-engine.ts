@@ -60,6 +60,9 @@ export function calculateAdvancedStatistics(
       add(peer, vote.motmFirstId, 3); add(peer, vote.motmSecondId, 2); add(peer, vote.motmThirdId, 1);
       add(peer, vote.dotmFirstId, -3); add(peer, vote.dotmSecondId, -2); add(peer, vote.dotmThirdId, -1);
     }
+    const selectionVotes = match.status === "CLOSED" ? match.selectionVotes || [] : [];
+    const selectionVoters = new Set(selectionVotes.map(vote => vote.voterPlayerId));
+    for (const ballot of selectionVotes) for (const pick of ballot.picks) add(peer, pick.playerId, 3);
     const matchEntries = new Map<string, PlayerMatchEntry>();
     for (const [team, participants] of [["BLUE", match.blue], ["YELLOW", match.yellow]] as const) {
       const goalsFor = team === "BLUE" ? match.blueScore : match.yellowScore;
@@ -72,7 +75,7 @@ export function calculateAdvancedStatistics(
           matchId: match.id, date: match.date, team, result: won ? 1 : draw ? 0 : -1,
           goalsFor, goalsAgainst, plusMinus: goalsFor - goalsAgainst,
           goals: goals.get(player.id) || 0, assists: assists.get(player.id) || 0, contributionsAvailable: Boolean(match.contributionsAvailable),
-          peerPoints: peer.get(player.id) || 0, peerPossible: validVotes.length * 3, position,
+          peerPoints: peer.get(player.id) || 0, peerPossible: (validVotes.length + selectionVoters.size - Number(selectionVoters.has(player.id))) * 3, position,
         };
         const accumulator = accumulators.get(player.id) || { player, entries: [] };
         accumulator.entries.push(entry); accumulators.set(player.id, accumulator); matchEntries.set(player.id, entry);
@@ -96,7 +99,7 @@ export function calculateAdvancedStatistics(
     filters: { ...filters, recentWindow, minimumGames, partnershipMinimumGames },
     coverage: {
       matches: matches.length,
-      closedVotes: matches.filter(match => match.status === "CLOSED" && match.votes.length).length,
+      closedVotes: matches.filter(match => match.status === "CLOSED" && (match.votes.length || match.selectionVotes?.length)).length,
       detailedContributions: matches.filter(match => match.contributionsAvailable).length,
       predictedBalance: matches.filter(hasPrediction).length,
       automaticPredictions: matches.filter(match => !match.manuallyAdjusted && hasPrediction(match)).length,

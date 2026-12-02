@@ -1,3 +1,4 @@
+import type { SelectionResult } from "./match-selection.ts";
 /* Pure engagement projections built from the official career history. */
 import { buildSeasonPassport, seasonPassportPreview, type SeasonPassport } from "./season-passport.ts";
 import { buildCollectiveEngagement, type CollectiveEngagement, type CollectiveMilestone } from "./collective-engagement.ts";
@@ -17,7 +18,7 @@ export type EngagementMatch = {
   blue: EngagementPlayer[];
   yellow: EngagementPlayer[];
   contributions: EngagementContribution[];
-  results?: { motm?: Array<{ playerId: string; place?: number }>; partner?: Array<{ playerId: string }>; fairPlay?: Array<{ playerId: string }>; defense?: Array<{ playerId: string }> } | null;
+  results?: { matchSelection?: SelectionResult[]; motm?: Array<{ playerId: string; place?: number }>; partner?: Array<{ playerId: string }>; fairPlay?: Array<{ playerId: string }>; defense?: Array<{ playerId: string }> } | null;
 };
 
 export type CareerAchievement = {
@@ -227,6 +228,12 @@ export function buildRoundRecaps(params: {
     const motm = match.status === "CLOSED" ? match.results?.motm?.find(entry => Number(entry.place || 1) === 1) || match.results?.motm?.[0] : null;
     if (motm?.playerId && names[motm.playerId]) { const text = `${names[motm.playerId]} foi o Man of the Match.`; highlights.push(text); stories.push({ kind: "motm", label: "Craque da partida", text, icon: "⭐" }); }
     if (match.status === "CLOSED") {
+      const selected = (match.results?.matchSelection || []).filter(entry => names[entry.playerId]);
+      if (selected.length) {
+        const text = selected.map(entry => `${entry.position}: ${names[entry.playerId]}`).join(" · ");
+        highlights.push(`Seleção da partida · ${text}`);
+        stories.push({ kind: "recognition", label: "Seleção da partida", text, icon: "🏆" });
+      }
       const recognitions = [
         { entry: match.results?.partner?.[0], label: "Parceiro da rodada", icon: "🤝" },
         { entry: match.results?.fairPlay?.[0], label: "Fair Play", icon: "🟢" },

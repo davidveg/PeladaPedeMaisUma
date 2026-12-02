@@ -1,3 +1,4 @@
+import type { Position } from "./football";
 import type { CareerAchievement, EngagementMatch, EngagementPlayer } from "./player-engagement";
 
 export type SeasonPassportRecognition = "PARTNER" | "FAIR_PLAY" | "DEFENSE";
@@ -18,6 +19,7 @@ export type SeasonPassportStamp = {
   goals: number;
   assists: number;
   motm: boolean;
+  selectionPosition?: Position;
   recognitions: SeasonPassportRecognition[];
   achievements: Array<{ id: string; title: string; icon: string }>;
   primaryIcon: string;
@@ -124,12 +126,13 @@ function passportStamp(match: EngagementMatch, playerId: string, team: "BLUE" | 
   const goals = match.contributions.filter(item => !item.ownGoal && item.scorerPlayerId === playerId).length;
   const assists = match.contributions.filter(item => !item.ownGoal && item.assistPlayerId === playerId).length;
   const motm = match.status === "CLOSED" && (match.results?.motm?.find(entry => Number(entry.place || 1) === 1) || match.results?.motm?.[0])?.playerId === playerId;
+  const selectionPosition = match.status === "CLOSED" ? match.results?.matchSelection?.find(entry => entry.playerId === playerId)?.position : undefined;
   const recognitions: SeasonPassportRecognition[] = [];
   if (match.status === "CLOSED" && match.results?.partner?.[0]?.playerId === playerId) recognitions.push("PARTNER");
   if (match.status === "CLOSED" && match.results?.fairPlay?.[0]?.playerId === playerId) recognitions.push("FAIR_PLAY");
   if (match.status === "CLOSED" && match.results?.defense?.[0]?.playerId === playerId) recognitions.push("DEFENSE");
   const result: SeasonPassportResult = !team ? "ABSENT" : match.winnerTeam === "DRAW" ? "DRAW" : match.winnerTeam === team ? "WIN" : "LOSS";
-  const primaryIcon = motm ? "⭐" : recognitions.length ? "🏆" : goals ? "⚽" : assists ? "🎯" : team ? "✓" : "—";
+  const primaryIcon = motm ? "⭐" : selectionPosition || recognitions.length ? "🏆" : goals ? "⚽" : assists ? "🎯" : team ? "✓" : "—";
   return {
     id: match.id,
     separationId: match.separationId,
@@ -145,6 +148,7 @@ function passportStamp(match: EngagementMatch, playerId: string, team: "BLUE" | 
     goals,
     assists,
     motm,
+    ...(selectionPosition ? { selectionPosition } : {}),
     recognitions,
     achievements: achievements.map(item => ({ id: item.id, title: item.title, icon: item.icon })),
     primaryIcon,

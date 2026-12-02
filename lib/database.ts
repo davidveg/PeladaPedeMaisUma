@@ -226,6 +226,8 @@ export async function ensureDb() {
     if(!attendanceColumns.results.some((column:any)=>column.name==="absence_previous_status")) await d.prepare(`ALTER TABLE match_attendance ADD COLUMN absence_previous_status TEXT`).run();
     if(!attendanceColumns.results.some((column:any)=>column.name==="absence_previous_change_count")) await d.prepare(`ALTER TABLE match_attendance ADD COLUMN absence_previous_change_count INTEGER`).run();
     const careerColumns=await d.prepare(`PRAGMA table_info(career_configuration)`).all();
+    if (!careerColumns.results.some((column: any) => column.name === "voting_mode")) await d.prepare(`ALTER TABLE career_configuration ADD COLUMN voting_mode TEXT NOT NULL DEFAULT 'CLASSIC'`).run();
+    if (!careerColumns.results.some((column: any) => column.name === "match_selection_bonus")) await d.prepare(`ALTER TABLE career_configuration ADD COLUMN match_selection_bonus REAL NOT NULL DEFAULT 0.1`).run();
     const migratedMomentumMultiplier=!careerColumns.results.some((column:any)=>column.name==="momentum_multiplier");
     if(migratedMomentumMultiplier) await d.prepare(`ALTER TABLE career_configuration ADD COLUMN momentum_multiplier REAL NOT NULL DEFAULT 1`).run();
     const migratedResultMomentumMultiplier=!careerColumns.results.some((column:any)=>column.name==="result_momentum_multiplier");
@@ -280,6 +282,27 @@ export async function ensureDb() {
     const migratedSocialVotes=socialVoteColumns.some(column=>!voteColumns.results.some((item:any)=>item.name===column));
     for(const column of socialVoteColumns) if(!voteColumns.results.some((item:any)=>item.name===column)) await d.prepare(`ALTER TABLE career_votes ADD COLUMN ${column} TEXT`).run();
     await d.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS career_votes_account_unique_idx ON career_votes(career_match_id,voter_account_type,voter_account_id) WHERE voter_account_type IS NOT NULL AND voter_account_id IS NOT NULL`).run();
+    await d.prepare(`CREATE TABLE IF NOT EXISTS career_selection_votes (
+  id TEXT PRIMARY KEY,
+  career_match_id TEXT NOT NULL,
+  voter_player_id TEXT NOT NULL,
+  voter_account_type TEXT NOT NULL,
+  voter_account_id TEXT NOT NULL,
+  selection_picks TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(career_match_id, voter_player_id),
+  UNIQUE(career_match_id, voter_account_type, voter_account_id)
+)`).run();
+    await d.prepare(`CREATE INDEX IF NOT EXISTS career_selection_votes_player_idx ON career_selection_votes(voter_player_id)`).run();
+    await d.prepare(`CREATE VIEW IF NOT EXISTS career_ballots AS
+SELECT id, career_match_id, voter_player_id, voter_account_type, voter_account_id,
+       motm_third_id, motm_second_id, motm_first_id, dotm_third_id, dotm_second_id, dotm_first_id,
+       partner_id, fair_play_id, defense_id, NULL AS selection_picks, created_at
+FROM career_votes
+UNION ALL
+SELECT id, career_match_id, voter_player_id, voter_account_type, voter_account_id,
+       NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, selection_picks, created_at
+FROM career_selection_votes`).run();
     const notificationColumns=await d.prepare(`PRAGMA table_info(account_notifications)`).all();
     const migratedNotificationActionUrl=!notificationColumns.results.some((column:any)=>column.name==="action_url");
     if(migratedNotificationActionUrl) await d.prepare(`ALTER TABLE account_notifications ADD COLUMN action_url TEXT`).run();

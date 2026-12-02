@@ -9,7 +9,7 @@ export async function loadHistoricalPerformance(): Promise<Record<string, Histor
       WHERE s.deleted_at IS NULL
       ORDER BY COALESCE(s.match_date,substr(c.created_at,1,10)),c.created_at`).all(),
     db().prepare(`SELECT career_match_id,scorer_player_id,assist_player_id,is_own_goal FROM career_match_contributions`).all(),
-    db().prepare(`SELECT career_match_id,motm_third_id,motm_second_id,motm_first_id,dotm_third_id,dotm_second_id,dotm_first_id FROM career_votes`).all(),
+    db().prepare(`SELECT career_match_id,motm_third_id,motm_second_id,motm_first_id,dotm_third_id,dotm_second_id,dotm_first_id,voter_player_id,selection_picks FROM career_ballots`).all(),
   ]);
   return calculateHistoricalPerformance(matches.results as any[], contributions.results as any[], votes.results as any[]);
 }

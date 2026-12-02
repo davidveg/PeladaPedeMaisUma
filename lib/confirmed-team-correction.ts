@@ -1,3 +1,4 @@
+import { careerVotingMode } from "./match-selection";
 import { audit, db, ensureDb } from "./database";
 import { teamMomentumForResult } from "./career";
 import { getCareerConfig } from "./career-service";
@@ -66,7 +67,7 @@ export async function correctConfirmedTeamAssignment(params: { separationId: str
   const nextYellowIds = [...nextYellowLineup.filter((id: string) => actualIds.has(id)), ...previousYellowIds.filter((id: string) => !lineupIds.has(id))];
   const playerRows = (await db().prepare(`SELECT id,display_name,full_name,photo_url,primary_position,secondary_position,type FROM players`).all()).results as any[];
   const now = new Date().toISOString();
-  const participation = buildParticipationSnapshot({ input: { reviewed: true, blueIds: nextBlueIds, yellowIds: nextYellowIds }, lineup: snapshot, players: playerRows, administratorId: params.administratorId, now });
+  const participation = buildParticipationSnapshot({ input: { reviewed: true, blueIds: nextBlueIds, yellowIds: nextYellowIds }, lineup: snapshot, players: playerRows, administratorId: params.administratorId, now, selectionVoting: careerVotingMode(parseJson(row.config_snapshot, {})) === "MATCH_SELECTION", previousPlayers: [...previous.blue, ...previous.yellow] });
 
   const contributionRows = (await db().prepare(`SELECT scorer_player_id,assist_player_id,team,is_own_goal FROM career_match_contributions WHERE career_match_id=? ORDER BY created_at`).bind(row.career_id).all()).results as any[];
   if (contributionRows.length) {

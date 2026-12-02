@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const response = await getSeparations(request), payload = await response.json() as any, baseUrl = resolvePublicBaseUrl(request, getRuntimeBindings().APP_BASE_URL);
   const playerId = String(account.playerId || "");
   const votedMatches = playerId
-    ? new Set(((await db().prepare(`SELECT career_match_id FROM career_votes WHERE voter_player_id=?`).bind(playerId).all()).results as any[]).map(row => String(row.career_match_id)))
+    ? new Set(((await db().prepare(`SELECT career_match_id FROM career_ballots WHERE voter_player_id=?`).bind(playerId).all()).results as any[]).map(row => String(row.career_match_id)))
     : new Set<string>();
   payload.separations = (payload.separations || []).map((item: any) => {
     if (!item.career) return item;

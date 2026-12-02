@@ -1,7 +1,11 @@
+import type { Position } from "./football";
+import { isSelectionPosition } from "./match-selection.ts";
+
 export type MatchParticipationInput = {
   reviewed: boolean;
   blueIds: string[];
   yellowIds: string[];
+  selectionPositions?: unknown;
 };
 
 export type MatchParticipationPlayer = {
@@ -11,6 +15,7 @@ export type MatchParticipationPlayer = {
   photoUrl?: string | null;
   primaryPosition?: string | null;
   secondaryPosition?: string | null;
+  selectionPosition?: Position | null;
   type?: string | null;
 };
 
@@ -57,13 +62,15 @@ export function buildParticipationSnapshot(params: {
   players: any[];
   administratorId: string;
   now: string;
+  selectionVoting?: boolean;
+  previousPlayers?: MatchParticipationPlayer[];
 }): MatchParticipationSnapshot {
   const blueIds = normalizedIds(params.input?.blueIds), yellowIds = normalizedIds(params.input?.yellowIds);
   if (params.input?.reviewed !== true) throw new Error("Revise e confirme a participação efetiva antes de salvar o resultado.");
   if (!blueIds.length || !yellowIds.length) throw new Error("A participação efetiva deve manter ao menos um jogador em cada time.");
   const repeated = blueIds.find(id => yellowIds.includes(id));
   if (repeated) throw new Error("Um jogador não pode participar pelos dois times na mesma partida.");
-  if (blueIds.length + yellowIds.length < 7) throw new Error("São necessários pelo menos 7 participantes efetivos para abrir a votação dos destaques.");
+  if (!params.selectionVoting && blueIds.length + yellowIds.length < 7) throw new Error("São necessários pelo menos 7 participantes efetivos para abrir a votação dos destaques.");
 
   const lineupBlue = lineupPlayers(params.lineup, "blue"), lineupYellow = lineupPlayers(params.lineup, "yellow");
   const fallbacks = new Map([...lineupBlue, ...lineupYellow].map((player: any) => [String(player.id), player]));
@@ -71,10 +78,23 @@ export function buildParticipationSnapshot(params: {
   const selected = [...blueIds, ...yellowIds];
   const missing = selected.find(id => !available.has(id) && !fallbacks.has(id));
   if (missing) throw new Error("A participação contém um jogador que não está mais disponível.");
+  const overrides = params.input.selectionPositions;
+  if (params.selectionVoting && overrides != null && (typeof overrides !== "object" || Array.isArray(overrides) ||
+      Object.entries(overrides).some(([id, position]) => !selected.includes(id) || !isSelectionPosition(position)))) {
+    throw new Error("Revise as posições dos jogadores que participaram da partida.");
+  }
+  const previous = new Map(params.previousPlayers?.map(player => [player.id, player.selectionPosition]));
   const player = (id: string): MatchParticipationPlayer => {
     const source: any = available.get(id) || fallbacks.get(id);
+    const primary = source.primary_position ?? source.primaryPosition;
+    const override = overrides && Object.hasOwn(overrides, id) ? (overrides as Record<string, unknown>)[id] : undefined;
+    const position = override ?? previous.get(id) ?? primary;
+    if (params.selectionVoting && !isSelectionPosition(position)) {
+      throw new Error("Informe a posição de todos os participantes para abrir a seleção da partida.");
+    }
     return {
       id,
+      ...(params.selectionVoting ? { selectionPosition: isSelectionPosition(position) ? position : null } : {}),
       displayName: String(source.display_name ?? source.displayName ?? source.full_name ?? source.fullName ?? "Jogador"),
       fullName: source.full_name ?? source.fullName ?? null,
       photoUrl: source.photo_url ?? source.photoUrl ?? null,

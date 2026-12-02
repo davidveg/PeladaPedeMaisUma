@@ -14,7 +14,7 @@ export type StatisticsMatch = {
   blueIds: string[];
   yellowIds: string[];
   config?: { winnerBonus?: number; loserPenalty?: number } | null;
-  results?: { motm?: StatisticsVoteResult[]; dotm?: StatisticsVoteResult[]; partner?: StatisticsVoteResult[]; fairPlay?: StatisticsVoteResult[]; defense?: StatisticsVoteResult[] } | null;
+  results?: { matchSelection?: StatisticsVoteResult[]; motm?: StatisticsVoteResult[]; dotm?: StatisticsVoteResult[]; partner?: StatisticsVoteResult[]; fairPlay?: StatisticsVoteResult[]; defense?: StatisticsVoteResult[] } | null;
   attendanceBonusValue?: number | null;
 };
 
@@ -224,6 +224,7 @@ export function buildMonthAward(month: string, matches: StatisticsMatch[], playe
       }
     }
     const voteGroups = [
+      ["matchSelection", "Seleção da partida", match.results?.matchSelection || []],
       ["motm", "Craque da rodada", match.results?.motm || []],
       ["dotm", "Flop da rodada", match.results?.dotm || []],
       ["partner", "Parceiro da rodada", match.results?.partner || []],

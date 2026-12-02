@@ -1,3 +1,4 @@
+import { careerVotingMode, normalizeSelectionPositions } from "../../../../lib/match-selection";
 import { getCareerConfig } from "../../../../lib/career-service";
 import { audit, db, ensureDb, staffRequired } from "../../../../lib/database";
 import { normalizeDraftParticipation, normalizeDraftScore, scoresFromContributions, validateMatchDraft } from "../../../../lib/match-draft";
@@ -21,6 +22,7 @@ function publicDraft(row: any, snapshot: any, eligiblePlayers: any[], currentPho
   const current = effectiveParticipation({ ...row, snapshot });
   const fallback = { blueIds: current.blue.map((player: any) => String(player.id)), yellowIds: current.yellow.map((player: any) => String(player.id)) };
   const participation = normalizeDraftParticipation(stored.participation, eligiblePlayers.map(player => String(player.id)), fallback);
+  const selectionPositions = normalizeSelectionPositions(stored.participation?.selectionPositions, [...participation.blueIds, ...participation.yellowIds]);
   const contributionScores = scoresFromContributions(contributions);
   return {
     separationId: row.id,
@@ -31,9 +33,9 @@ function publicDraft(row: any, snapshot: any, eligiblePlayers: any[], currentPho
       blue: (snapshot.blue || []).map((player: any) => ({ id: player.id, displayName: player.displayName, photoUrl: currentPhotos.has(String(player.id)) ? currentPhotos.get(String(player.id)) ?? null : player.photoUrl ?? null, primaryPosition: player.primaryPosition })),
       yellow: (snapshot.yellow || []).map((player: any) => ({ id: player.id, displayName: player.displayName, photoUrl: currentPhotos.has(String(player.id)) ? currentPhotos.get(String(player.id)) ?? null : player.photoUrl ?? null, primaryPosition: player.primaryPosition })),
     },
-    participation: { reviewed: Boolean(participation.reviewed || row.participation_snapshot), blueIds: participation.blueIds, yellowIds: participation.yellowIds },
+    participation: { reviewed: Boolean(participation.reviewed || row.participation_snapshot), blueIds: participation.blueIds, yellowIds: participation.yellowIds, selectionPositions },
     eligiblePlayers,
-    draft: { contributions, blueScore: normalizeDraftScore(stored.blueScore) ?? contributionScores.blueScore, yellowScore: normalizeDraftScore(stored.yellowScore) ?? contributionScores.yellowScore, participation: { blueIds: participation.blueIds, yellowIds: participation.yellowIds }, updatedAt: stored.updatedAt || null },
+    draft: { contributions, blueScore: normalizeDraftScore(stored.blueScore) ?? contributionScores.blueScore, yellowScore: normalizeDraftScore(stored.yellowScore) ?? contributionScores.yellowScore, participation: { blueIds: participation.blueIds, yellowIds: participation.yellowIds, selectionPositions }, updatedAt: stored.updatedAt || null },
   };
 }
 
@@ -49,7 +51,7 @@ export async function GET(request: Request) {
   const current=effectiveParticipation({ ...context.row, snapshot: context.snapshot });
   const currentPlayers=[...current.blue,...current.yellow].map((player:any)=>registeredById.get(String(player.id))||player);
   const eligiblePlayers=Array.from(new Map([...activePlayers,...currentPlayers].map((player:any)=>[String(player.id),player])).values()).sort((left:any,right:any)=>String(left.displayName).localeCompare(String(right.displayName),"pt-BR"));
-  return Response.json({ ...publicDraft(context.row, context.snapshot, eligiblePlayers, currentPhotos), enabled: config.enabled, trackContributions: config.trackContributions }, { headers: { "cache-control": "no-store, max-age=0" } });
+  return Response.json({ ...publicDraft(context.row, context.snapshot, eligiblePlayers, currentPhotos), enabled: config.enabled, trackContributions: config.trackContributions, votingMode: careerVotingMode(config) }, { headers: { "cache-control": "no-store, max-age=0" } });
 }
 
 export async function PUT(request: Request) {
@@ -71,7 +73,8 @@ export async function PUT(request: Request) {
   else if(blueScore===null||yellowScore===null)return Response.json({error:"Informe um placar entre 0 e 99 para cada equipe."},{status:400});
   const previous = context.row.match_draft ? JSON.parse(context.row.match_draft) : null;
   const now = new Date().toISOString();
-  const next = { contributions, blueScore, yellowScore, participation:{blueIds:participation.blueIds,yellowIds:participation.yellowIds}, updatedAt: now, updatedByAdministratorId: context.admin.id };
+  const selectionPositions = normalizeSelectionPositions(payload.participation?.selectionPositions ?? previous?.participation?.selectionPositions, [...participation.blueIds, ...participation.yellowIds]);
+  const next = { contributions, blueScore, yellowScore, participation:{blueIds:participation.blueIds,yellowIds:participation.yellowIds,selectionPositions}, updatedAt: now, updatedByAdministratorId: context.admin.id };
   await db().prepare(`UPDATE team_separations SET match_draft=?,updated_at=? WHERE id=?`).bind(JSON.stringify(next), now, context.separationId).run();
   await audit(context.admin.id, "UPDATE_MATCH_DRAFT", "separation", context.separationId, next, previous);
   return Response.json({ ok: true, draft: { contributions, blueScore, yellowScore, participation:next.participation, updatedAt: now }, message: "Rascunho da partida salvo." });

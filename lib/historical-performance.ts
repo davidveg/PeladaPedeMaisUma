@@ -1,3 +1,5 @@
+import { parseSelectionPicks } from "./match-selection.ts";
+
 export type HistoricalPerformance = {
   adjustment: number;
   confidence: number;
@@ -52,14 +54,22 @@ export function calculateHistoricalPerformance(matchRows: any[], contributionRow
       increment(assists, String(contribution.assist_player_id ?? contribution.assistPlayerId ?? ""));
     }
     const finalizedVotes = row.status == null || String(row.status) === "CLOSED" ? votesByMatch.get(matchId) || [] : [];
-    const peer = new Map<string, number>(), ballots = finalizedVotes.length;
+    const peer = new Map<string, number>(), selectionVoters = new Set<string>();
+    let classicBallots = 0;
     for (const vote of finalizedVotes) {
+      if (vote.selection_picks) {
+        selectionVoters.add(String(vote.voter_player_id));
+        // The legacy denominator is three points per voter. Keep equal weight per ballot in mixed seasons.
+        for (const pick of parseSelectionPicks(vote.selection_picks)) add(peer, pick.playerId, 3);
+        continue;
+      }
+      classicBallots += 1;
       add(peer, String(vote.motm_first_id ?? vote.motmFirstId ?? ""), 3); add(peer, String(vote.motm_second_id ?? vote.motmSecondId ?? ""), 2); add(peer, String(vote.motm_third_id ?? vote.motmThirdId ?? ""), 1);
       add(peer, String(vote.dotm_first_id ?? vote.dotmFirstId ?? ""), -3); add(peer, String(vote.dotm_second_id ?? vote.dotmSecondId ?? ""), -2); add(peer, String(vote.dotm_third_id ?? vote.dotmThirdId ?? ""), -1);
     }
     const configuration = parse(row.config_snapshot ?? row.configSnapshot, {}), results = parse(row.results_snapshot ?? row.resultsSnapshot, {});
     const votingMomentum = new Map<string, number>();
-    for (const entry of [...(results?.motm || []), ...(results?.dotm || [])]) add(votingMomentum, String(entry.playerId ?? entry.player_id ?? ""), number(entry.momentum));
+    for (const entry of [...(results?.motm || []), ...(results?.dotm || []), ...(results?.matchSelection || [])]) add(votingMomentum, String(entry.playerId ?? entry.player_id ?? ""), number(entry.momentum));
     const blueScore = number(row.blue_score ?? row.blueScore), yellowScore = number(row.yellow_score ?? row.yellowScore), winner = String(row.winner_team ?? row.winnerTeam ?? "DRAW");
     const date = String(row.match_date ?? row.matchDate ?? row.created_at ?? row.createdAt ?? "");
 
@@ -71,7 +81,7 @@ export function calculateHistoricalPerformance(matchRows: any[], contributionRow
       const momentum = resultValue * number(configuration.resultMomentumMultiplier, 1) + (number(votingMomentum.get(playerId)) + attendanceBonus) * number(configuration.momentumMultiplier, 1);
       const accumulator = accumulators[playerId] ?? { position: participant.position, entries: [] };
       if (!accumulator.position) accumulator.position = participant.position;
-      accumulator.entries.push({ date, result, goalDifference, goals: goals.get(playerId) || 0, assists: assists.get(playerId) || 0, peerPoints: peer.get(playerId) || 0, peerPossible: ballots * 3, momentum });
+      accumulator.entries.push({ date, result, goalDifference, goals: goals.get(playerId) || 0, assists: assists.get(playerId) || 0, peerPoints: peer.get(playerId) || 0, peerPossible: (classicBallots + selectionVoters.size - Number(selectionVoters.has(playerId))) * 3, momentum });
       accumulators[playerId] = accumulator;
     }
   }

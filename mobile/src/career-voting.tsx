@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { Alert, Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Image, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_BASE_URL, apiFetch, jsonMutation } from "./api";
-import { Button, Card, ErrorState, Header } from "./components";
+import { Button, Card, ErrorState } from "./components";
 import { mixColor, readableColor } from "./theme";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMobileBranding } from "./branding";
 import { mobilePlayerPhotoUrl } from "./player-photo-url";
+
+import type { CareerRuleSnapshot, SelectionPick, SelectionPosition } from "./types";
+import { MatchSelectionField, SelectionAvatar, SelectionPlayerLabel } from "./match-selection-field";
 
 type VoteField =
   | "motmThirdId"
@@ -20,11 +22,12 @@ type VoteField =
   | "partnerId"
   | "fairPlayId"
   | "defenseId";
-type VotePlayer = { id: string; displayName: string; photoUrl?: string | null; primaryPosition?: string; team: "BLUE" | "YELLOW" };
+type VotePlayer = { id: string; displayName: string; photoUrl?: string | null; primaryPosition?: string; selectionPosition?: SelectionPosition | null; team: "BLUE" | "YELLOW" };
 type VoteState = Record<VoteField, string>;
 type VoteContext = {
   enabled: boolean;
-  match: { id: string; status: string; closesAt: string };
+  match: { id: string; status: string; closesAt: string; config?: CareerRuleSnapshot };
+  selectionRequirements?: { position: SelectionPosition; slots: number; required: number }[];
   players: VotePlayer[];
   viewer: {
     authenticated: boolean;
@@ -66,11 +69,11 @@ export function CareerVoting({ token, onChanged }: { token: string; onChanged: (
   const [picker, setPicker] = useState<{ field: VoteField; title: string } | null>(null);
   const query = useQuery({
     queryKey: ["career-vote", token],
-    queryFn: () => apiFetch<VoteContext>(`/api/career/vote?token=${encodeURIComponent(token)}`),
+    queryFn: () => apiFetch<VoteContext>(`/api/career/vote?token=${encodeURIComponent(token)}`, { headers: { "X-Career-Selection": "1" } }),
     refetchInterval: data => data.state.data?.match.status === "OPEN" ? 30_000 : false,
   });
   const submit = useMutation({
-    mutationFn: () => apiFetch<{ message: string }>("/api/career/vote", jsonMutation("POST", { token, ...vote })),
+    mutationFn: (picks?: SelectionPick[]) => apiFetch<{ message: string }>("/api/career/vote", jsonMutation("POST", picks ? { token, selectionPicks: picks } : { token, ...vote })),
     onSuccess: async data => {
       setVote(emptyVote);
       await client.invalidateQueries({ queryKey: ["career-vote", token] });
@@ -97,6 +100,10 @@ export function CareerVoting({ token, onChanged }: { token: string; onChanged: (
   if (!data.viewer.isParticipant) return <VotingNotice title="Votação da partida" message="Somente jogadores que participaram desta escalação podem votar."/>;
   if (data.viewer.hasVoted) return <VotingNotice title="Seu voto já foi registrado" message="O voto é único por partida. Se você votou pelo site, ele também vale no aplicativo — e vice-versa."/>;
   if (!data.viewer.canVote) return <VotingNotice title="Votação indisponível" message="Não é possível registrar um voto nesta partida."/>;
+
+  if (data.match.config?.votingMode === "MATCH_SELECTION") {
+    return <SelectionVoting key={token} data={data} busy={submit.isPending} onSubmit={picks => submit.mutate(picks)}/>;
+  }
 
   const usedIds = podiumFields.map(field => vote[field]);
   const complete = [...podiumFields, ...recognitionFields].every(field => Boolean(vote[field])) && new Set(usedIds).size === 6;
@@ -151,7 +158,7 @@ export function CareerVoting({ token, onChanged }: { token: string; onChanged: (
         title="Confirmar meu voto" busy={submit.isPending} disabled={!complete}
         onPress={() => Alert.alert("Confirmar voto?", "O voto será definitivo e ficará registrado tanto no site quanto no aplicativo.", [
           { text: "Revisar", style: "cancel" },
-          { text: "Confirmar", onPress: () => submit.mutate() },
+          { text: "Confirmar", onPress: () => submit.mutate(undefined) },
         ])}
       />
     </Card>
@@ -164,6 +171,56 @@ export function CareerVoting({ token, onChanged }: { token: string; onChanged: (
       }}
     />
   </>;
+}
+
+function SelectionVoting({ data, busy, onSubmit }: { data: VoteContext; busy: boolean; onSubmit: (picks: SelectionPick[]) => void }) {
+  const { palette: colors } = useMobileBranding();
+  const [indications, setIndications] = useState<Record<string, string>>({});
+  const [picker, setPicker] = useState<{ position: SelectionPosition; slot: string } | null>(null);
+  const requirements = data.selectionRequirements || [];
+  const voterId = data.viewer.player?.id;
+  const byId = new Map(data.players.map(player => [player.id, player]));
+  const pickAt = (position: SelectionPosition, slot: string) => {
+    const player = byId.get(indications[slot]);
+    return player?.id !== voterId && player?.selectionPosition === position ? player : undefined;
+  };
+  const picks = requirements.flatMap(({ position, required }) => Array.from({ length: required }, (_, index) => {
+    const player = pickAt(position, `${position}-${index}`);
+    return player ? [{ playerId: player.id, position }] : [];
+  }).flat());
+  const total = requirements.reduce((sum, row) => sum + row.required, 0);
+  const nominal = requirements.reduce((sum, row) => sum + row.slots, 0);
+  const selectedId = picker ? pickAt(picker.position, picker.slot)?.id || "" : "";
+  const options = picker ? data.players.filter(player => player.id !== voterId && player.selectionPosition === picker.position &&
+    (player.id === selectedId || !picks.some(pick => pick.playerId === player.id))).sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR")) : [];
+  return <Card style={{ gap: 12 }}>
+    <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 21, fontWeight: "900" }}>Seleção da partida</Text>
+    <Text style={{ color: colors.muted }}>Toque numa vaga para escolher quem se destacou naquela posição.</Text>
+    <MatchSelectionField formation={requirements} renderSlot={(position, index) => {
+      const slot = `${position}-${index}`;
+      const vacant = index >= (requirements.find(row => row.position === position)?.required ?? 0);
+      const player = vacant ? undefined : pickAt(position, slot);
+      return <Pressable accessibilityRole="button" accessibilityLabel={`${position}, vaga ${index + 1}: ${vacant ? "sem candidato" : player?.displayName || "escolher jogador"}`}
+        disabled={busy || vacant} onPress={() => setPicker({ position, slot })}
+        style={({ pressed }) => ({ alignItems: "center", gap: 4, minHeight: 68, padding: 3, borderRadius: 9, backgroundColor: pressed ? "#123f30" : "transparent" })}>
+        <SelectionAvatar player={player} vacant={vacant}/>
+        <SelectionPlayerLabel name={vacant ? "Sem candidato" : player?.displayName || "Escolher"}/>
+      </Pressable>;
+    }}/>
+    <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontWeight: "800" }}>{picks.length} de {total} escolhidos</Text>
+    {total < nominal && <Text style={{ color: colors.muted }}>Preencha as vagas com candidatos disponíveis. As demais ficam vazias.</Text>}
+    <Button title="Confirmar voto" busy={busy} disabled={!total || picks.length !== total} onPress={() => {
+      Alert.alert("Confirmar voto?", "O voto será registrado para esta partida.", [
+        { text: "Revisar", style: "cancel" },
+        { text: "Confirmar", onPress: () => onSubmit(picks) },
+      ]);
+    }}/>
+    <PlayerPicker visible={Boolean(picker)} title={picker ? `Escolher · ${picker.position}` : "Escolher jogador"} players={options}
+      selectedId={selectedId} onClose={() => setPicker(null)} onSelect={playerId => {
+        if (picker) setIndications(current => ({ ...Object.fromEntries(Object.entries(current).filter(([, id]) => id !== playerId)), [picker.slot]: playerId }));
+        setPicker(null);
+      }}/>
+  </Card>;
 }
 
 function VotingNotice({ title, message }: { title: string; message: string }) {
@@ -180,11 +237,22 @@ function PlayerPicker({ visible, title, players, selectedId, onClose, onSelect }
 }) {
   const { config: brand, palette, appearance } = useMobileBranding();
   const dark = appearance === "dark";
-  return <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.cream }}>
-      <StatusBar style={dark ? "light" : "dark"}/>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 10, flexGrow: 1 }}>
-        <Header title={title}/>
+  const { height } = useWindowDimensions();
+  return <Modal visible={visible} transparent animationType="slide" presentationStyle="overFullScreen"
+    statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <SafeAreaProvider>
+      <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#071d16a6" }}>
+        <Pressable onPress={onClose} accessibilityLabel="Fechar lista" style={{ flex: 1 }}/>
+        <SafeAreaView edges={["bottom", "left", "right"]} accessibilityViewIsModal
+          style={{ maxHeight: height * .82, width: "100%", maxWidth: 580, alignSelf: "center", borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: palette.cream }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: 12, gap: 12 }}>
+            <Text accessibilityRole="header" style={{ flex: 1, color: palette.text, fontSize: 20, fontWeight: "900" }}>{title}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Fechar lista" onPress={onClose} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name="close" color={palette.text} size={24}/>
+            </Pressable>
+          </View>
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 14, gap: 8 }}>
+            {!players.length && <Text style={{ color: palette.muted }}>Sem outros candidatos nesta posição.</Text>}
         {players.map(player => {
           const blue = player.team === "BLUE";
           const team = blue ? palette.blue : palette.yellow;
@@ -213,9 +281,10 @@ function PlayerPicker({ visible, title, players, selectedId, onClose, onSelect }
             {selected ? <Ionicons name="checkmark-circle" color={teamLabel} size={22}/> : null}
           </Pressable>;
         })}
-        <Button title="Cancelar" variant="secondary" onPress={onClose}/>
-      </ScrollView>
-    </SafeAreaView>
+          </ScrollView>
+        </SafeAreaView>
+      </View>
+    </SafeAreaProvider>
   </Modal>;
 }
 

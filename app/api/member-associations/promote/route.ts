@@ -46,6 +46,7 @@ export async function POST(request: Request) {
       db().prepare(`UPDATE account_notifications SET account_type='administrator' WHERE account_type='member' AND account_id=?`).bind(accountId),
       db().prepare(`UPDATE account_notification_preferences SET account_type='administrator',updated_at=? WHERE account_type='member' AND account_id=?`).bind(now, accountId),
       db().prepare(`UPDATE career_votes SET voter_account_type='administrator' WHERE voter_account_type='member' AND voter_account_id=?`).bind(accountId),
+      db().prepare(`UPDATE career_selection_votes SET voter_account_type='administrator' WHERE voter_account_type='member' AND voter_account_id=?`).bind(accountId),
       db().prepare(`DELETE FROM member_password_reset_tokens WHERE member_account_id=?`).bind(accountId),
       db().prepare(`DELETE FROM member_sessions WHERE member_account_id=?`).bind(accountId),
       db().prepare(`DELETE FROM moderator_permissions WHERE member_account_id=?`).bind(accountId),

@@ -172,6 +172,6 @@ async function sendPending(candidates: PendingDelivery[]) {
 async function hasVoted(careerMatchId: string, playerId: string | null) {
   if (!playerId) return true;
   return Boolean(await db().prepare(
-    `SELECT id FROM career_votes WHERE career_match_id=? AND voter_player_id=?`,
+    `SELECT id FROM career_ballots WHERE career_match_id=? AND voter_player_id=?`,
   ).bind(careerMatchId, playerId).first());
 }

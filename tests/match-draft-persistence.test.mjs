@@ -14,7 +14,8 @@ const voting = readFileSync(new URL("../app/votacao/VotingApp.tsx", import.meta.
 test("site preserva a súmula localmente e sincroniza o rascunho completo", () => {
   assert.match(football, /localStorage\.setItem\(cacheKey/);
   assert.match(standalone, /localStorage\.setItem\(`ppm\.match-draft\./);
-  assert.match(football, /participation:\{blueIds:blueParticipantIds,yellowIds:yellowParticipantIds\}/);
+  assert.match(football, /blueIds: blueParticipantIds, yellowIds: yellowParticipantIds/);
+  assert.match(football, /snapshot=\{blueScore,yellowScore,contributions,participation,/);
   assert.match(route, /const next = \{ contributions, blueScore, yellowScore, participation:/);
 });
 
