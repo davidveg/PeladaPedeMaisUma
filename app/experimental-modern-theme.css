@@ -3139,11 +3139,6 @@ html[data-color-scheme="light"] .admin-shell aside > button.on .admin-nav-icon {
   border: 1px solid var(--control-line, #415148);
 }
 
-.statistics-page .statistics-record-grid > article > div > small,
-.statistics-page .statistics-record-grid > article > strong {
-  color: var(--management-button, #d3eb7a);
-}
-
 .statistics-page .statistics-record-grid :is(p, em, strong small) {
   color: var(--management-muted, #98a69f);
 }
@@ -4991,9 +4986,21 @@ body:has(:is(.member-page, .app-shell, .finance-page, .statistics-page, .advance
 .overview-recents header a,
 .overview-balance header > span,
 .match-hub-card-action > span,
-.match-hub-back,
-.statistics-page :is(.statistics-summary small, .statistics-title small, .statistics-record-grid > article > div > small, .statistics-record-grid > article > strong) {
+.match-hub-back {
   color: var(--accent-text, var(--green));
+}
+
+html[data-color-scheme="dark"] .statistics-page {
+  --statistics-accent-text: var(--management-accent-text, var(--management-button, #d3eb7a));
+}
+
+.statistics-page :is(
+  .statistics-summary small,
+  .statistics-title small,
+  .statistics-record-grid > article > div > small,
+  .statistics-record-grid > article > strong
+) {
+  color: var(--statistics-accent-text, var(--accent-text, var(--green)));
 }
 
 .admin-shell :is(.stat b, .overview-metric b, .match-admin-toolbar > div b, .overview-card-head > span),

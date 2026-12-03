@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "./api";
 import { EmptyState, ErrorState, Screen } from "./components";
 import { useMobileBranding, useThemedStyles } from "./branding";
-import { type MobilePalette } from "./theme";
+import type { Appearance, MobilePalette } from "./theme";
 import type { MatchHubItem, MatchHubPayload } from "./match-hub";
 import { matchDetailPanel } from "./match-detail-panel";
 import MatchAttendance from "./match-attendance";
@@ -50,16 +50,29 @@ function RoundCenter({ item, onNavigate }: { item: MatchHubItem; onNavigate(tab:
 function CenterTile({ icon, label, value, note }: { icon: string; label: string; value: string; note: string }) {
   const styles = useThemedStyles(createStyles);
   const { palette } = useMobileBranding();
-  return <View style={[styles.centerTile, { borderColor: palette.border }]}><Text style={{ fontSize: 18 }}>{icon}</Text><View style={{ flex: 1 }}><Text style={[styles.centerLabel, { color: palette.green }]}>{label}</Text><Text style={{ color: palette.text, fontWeight: "800", fontSize: 12 }} numberOfLines={2}>{value}</Text><Text style={{ color: palette.muted, fontSize: 10, lineHeight: 14 }} numberOfLines={2}>{note}</Text></View></View>;
+  return <View style={styles.centerTile}><Text style={{ fontSize: 18 }}>{icon}</Text><View style={{ flex: 1 }}><Text style={[styles.centerLabel, { color: palette.green }]}>{label}</Text><Text style={{ color: palette.text, fontWeight: "800", fontSize: 12 }} numberOfLines={2}>{value}</Text><Text style={{ color: palette.muted, fontSize: 10, lineHeight: 14 }} numberOfLines={2}>{note}</Text></View></View>;
 }
 function shortDate(value?: string | null) {
   if (!value) return "Não informado";
   const date = new Date(value.length === 10 ? `${value}T12:00:00` : value);
   return Number.isFinite(date.getTime()) ? date.toLocaleString("pt-BR", value.length === 10 ? { dateStyle: "short" } : { dateStyle: "short", timeStyle: "short" }) : value;
 }
-const createStyles = (colors: MobilePalette) => StyleSheet.create({
+const createStyles = (colors: MobilePalette, appearance: Appearance) => StyleSheet.create({
   fallback: { paddingBottom: 24 },
   back: { paddingHorizontal: 20, paddingVertical: 12, minHeight: 44 }, tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
   tab: { width: "48%", flexGrow: 1, minHeight: 44, justifyContent: "center", alignItems: "center", padding: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 10 }, tabText: { fontSize: 12, fontWeight: "800", textAlign: "center" },
-  center: { marginHorizontal: 16, marginBottom: 12, padding: 13, borderRadius: 16, gap: 11 }, centerHead: { flexDirection: "row", alignItems: "center", gap: 10 }, centerEyebrow: { fontSize: 9, fontWeight: "900", letterSpacing: 1 }, centerTitle: { fontSize: 17, fontWeight: "900", marginTop: 2 }, centerAction: { maxWidth: "45%", minHeight: 40, justifyContent: "center", borderRadius: 10, paddingHorizontal: 10 }, centerActionText: { fontSize: 11, fontWeight: "900", textAlign: "center" }, centerGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, centerTile: { width: "48%", flexGrow: 1, minHeight: 75, flexDirection: "row", gap: 7, borderWidth: 1, borderRadius: 10, padding: 9, backgroundColor: "#fff" }, centerLabel: { fontSize: 8, fontWeight: "900", textTransform: "uppercase", letterSpacing: .5 }, personal: { gap: 3, padding: 9, borderWidth: 1, borderRadius: 9 },
+  center: { marginHorizontal: 16, marginBottom: 12, padding: 13, borderRadius: 16, gap: 11 }, centerHead: { flexDirection: "row", alignItems: "center", gap: 10 }, centerEyebrow: { fontSize: 9, fontWeight: "900", letterSpacing: 1 }, centerTitle: { fontSize: 17, fontWeight: "900", marginTop: 2 }, centerAction: { maxWidth: "45%", minHeight: 40, justifyContent: "center", borderRadius: 10, paddingHorizontal: 10 }, centerActionText: { fontSize: 11, fontWeight: "900", textAlign: "center" }, centerGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  centerTile: {
+    width: "48%",
+    flexGrow: 1,
+    minHeight: 75,
+    flexDirection: "row",
+    gap: 7,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 9,
+    backgroundColor: appearance === "dark" ? colors.surface : colors.card,
+    borderColor: colors.border,
+  },
+  centerLabel: { fontSize: 8, fontWeight: "900", textTransform: "uppercase", letterSpacing: .5 }, personal: { gap: 3, padding: 9, borderWidth: 1, borderRadius: 9 },
 });
