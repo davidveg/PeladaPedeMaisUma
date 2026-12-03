@@ -4,6 +4,8 @@ Aplicação web responsiva e aplicativo Expo/React Native para organizar peladas
 
 O mesmo código pode atender vários grupos em implantações independentes. Cada instância mantém identidade visual, agenda, banco de dados, uploads e configurações próprias.
 
+[Conheça o produto](https://peladapedemaisuma.vegaalameda.com) · [Notas da release 3.3.0](https://github.com/davidveg/PeladaPedeMaisUma/releases/tag/3.3.0)
+
 Documentação complementar:
 
 - [Aplicativo mobile](mobile/README.md)
@@ -19,6 +21,7 @@ Documentação complementar:
 ### Área pública
 
 - Lista pública de jogadores separada entre jogadores de linha e goleiros.
+- Filtros combináveis por nome ou apelido, posição principal ou secundária e tipo de jogador.
 - Ordenação crescente e decrescente por nome, tipo, posição, atributos, momentum, histórico e overall.
 - Cards completos com foto, atributos, overall com uma casa decimal, jogos, vitórias, derrotas, gols e assistências.
 - Cards opcionais por nível — Bronze, Prata, Ouro e Lendário — com limites configuráveis.
@@ -29,9 +32,11 @@ Documentação complementar:
   - comparação direta entre dois jogadores;
   - opção de incluir ou ocultar convidados.
 - Dashboard de estatísticas avançadas com IPI por posição e confiança da amostra, saldo +/-, forma recente, consistência, impacto com/sem, melhores duplas, rede de entrosamento, recordes e qualidade do balanceamento.
+- As colunas do ranking avançado no site explicam métricas como IPI, confiança da amostra, aproveitamento e consistência.
 - Filtros avançados por período, temporada, posição, mínimo de jogos, janela recente e amostra mínima das duplas; dados ausentes aparecem como **Dados insuficientes**.
 - Destaque e Seleção do Mês com formação e mínimo de partidas configuráveis, histórico mensal e MVP anual consolidado.
 - Compartilhamento do destaque e da Seleção do Mês como imagem no site e no aplicativo.
+- Hall da Fama com premiações históricas e homenagens cadastradas pela administração.
 - Página oficial para download das versões Android e iOS publicadas pelos administradores.
 
 ### Visão geral e hub de partidas
@@ -59,6 +64,7 @@ Documentação complementar:
 - O jogador pode registrar um período de ausência por férias, lesão ou outro afastamento. Partidas abertas no intervalo recebem ausência automática sem consumir remarcações; alterações ou remoção restauram a resposta anterior quando possível.
 - A área do jogador oferece acesso direto à sua análise avançada completa.
 - Cards pessoais incluem conquistas, reconhecimentos, evolução da temporada e retrospectiva compartilhável.
+- A coleção de conquistas reconhece sequências de gols e assistências, marcos de participação em gols, assiduidade e premiações. O [Passaporte da Temporada](docs/engajamento.md#passaporte-da-temporada) reúne a trajetória do jogador na temporada.
 - Recuperação de senha por e-mail para administradores e contas de jogadores.
 - Administradores podem redefinir uma senha temporária de conta de jogador e revogar todas as sessões anteriores.
 - Perfil intermediário de **moderador**, promovido a partir de uma conta de jogador e sempre reversível pelo administrador.
@@ -98,7 +104,8 @@ Documentação complementar:
 - Métodos de pagamento por PIX, dinheiro, transferência, cartão ou outro meio.
 - Saldo inicial, resumo de receitas/despesas, fechamento e reabertura mensal com auditoria.
 - Administradores e moderadores com `FINANCE_MANAGE` operam a gestão; jogadores consultam somente o próprio histórico.
-- Site e aplicativo compartilham a parcial mensal pelo WhatsApp. Cadastros, estornos, fechamento e configurações completas permanecem no site.
+- A gestão está disponível no site e no aplicativo, incluindo configurações, cobranças, pagamentos, estornos, despesas recorrentes e fechamento mensal. Ambos compartilham a parcial mensal pelo WhatsApp.
+- Pagamentos de cobranças e despesas usam chaves de idempotência para evitar duplicidade em novas tentativas. Operações como o fechamento mensal verificam se os dados usados no formulário ainda estão atualizados.
 
 ### Montagem de times pelas partidas
 
@@ -130,9 +137,10 @@ Documentação complementar:
 - Empates não alteram o momentum das equipes.
 - Rascunho de súmula otimizado para celular e tablet.
 - Registro opcional de gols, assistências e gols contra.
-- Correção administrativa posterior de placar e súmula sem duplicar momentum.
+- Correção administrativa posterior de placar e súmula sem duplicar momentum. O formulário de correção pode ser aberto a partir do resultado.
 - Estatísticas acumuladas de jogos, vitórias, derrotas, gols e assistências.
-- Votação dos três melhores e três piores jogadores da partida.
+- Dois formatos de votação configuráveis na administração. **Melhores e flops** é o formato padrão, com os três melhores e os três piores jogadores, além dos reconhecimentos de Parceiro, Fair Play e Defesa da rodada. **Seleção da partida** permite montar uma escalação por posição no site e no aplicativo.
+- A Seleção da partida usa as vagas definidas na **Formação da Seleção do Mês**. O formato, a formação e o bônus de votação ficam registrados quando o resultado é confirmado.
 - Seletores de votação com foto atual, nome e avatar padrão para facilitar a identificação dos participantes no site e no aplicativo.
 - Link compartilhável e QR Code para a votação.
 - Encerramento automático pelo prazo ou antecipado pelo administrador.
@@ -146,7 +154,6 @@ Documentação complementar:
 - Se partidas, jogadores ou pesos estatísticos mudarem depois da prévia, o sistema exige seu recálculo antes da aplicação.
 - Na aplicação da temporada, os dois saldos de Momentum são zerados sem apagar jogos, vitórias, derrotas, gols, assistências ou o histórico das partidas.
 - Partidas e votações de temporadas anteriores permanecem consultáveis, mas não reaplicam Momentum na temporada atual.
-- Reconhecimentos de Parceiro, Fair Play e Defesa da rodada, além dos melhores e piores da votação.
 - Fechamento mensal automático após a última partida regular elegível, ou manual pelo administrador, com snapshot permanente do destaque e da Seleção do Mês.
 - Formação mensal configurável por posição e mínimo de participações; em meses com até duas partidas, o mínimo não elimina jogadores elegíveis.
 - Fechamento da temporada consolida o MVP anual a partir das premiações mensais sem reescrever meses anteriores.
@@ -163,16 +170,19 @@ Para votar, a conta deve:
 4. ainda não ter votado;
 5. estar dentro do prazo configurado.
 
-O jogador não pode votar em si mesmo, não pode repetir candidatos entre os seis lugares e não pode votar duas vezes usando site e aplicativo. Cada voto fica associado ao jogador e à conta autenticada.
+Cada voto fica associado ao jogador e à conta autenticada. O jogador pode votar uma única vez por partida, pelo site ou pelo aplicativo, e deve escolher outros participantes.
 
-O 1º lugar recebe 3 pontos, o 2º recebe 2 e o 3º recebe 1. Empates são resolvidos por quantidade de votos em 1º, depois em 2º e em 3º. Após o encerramento, novos votos e remoções são bloqueados e o momentum é aplicado uma única vez.
+- **Melhores e flops.** Os seis lugares dos dois rankings exigem candidatos distintos. O 1º lugar recebe 3 pontos, o 2º recebe 2 e o 3º recebe 1. Empates são resolvidos por quantidade de votos em 1º, depois em 2º e em 3º.
+- **Seleção da partida.** Cada cédula preenche as vagas de cada posição até o limite de candidatos elegíveis, com um jogador distinto por vaga. Os mais votados ocupam as vagas da posição. Empates na última vaga usam um desempate determinístico, e cada eleito recebe o mesmo bônus bruto configurado de Momentum de votação.
+
+Após o encerramento, novos votos e remoções são bloqueados e o momentum é aplicado uma única vez.
 
 ### Painel administrativo
 
 O painel possui:
 
 - visão geral com jogadores, convidados, separações, administradores, contas, pesos do algoritmo e estados do Modo Carreira;
-- jogadores e goleiros em tabelas separadas e ordenáveis;
+- jogadores e goleiros em tabelas separadas e ordenáveis, com filtros combináveis por nome, posição e tipo;
 - partidas e presenças;
 - gestão financeira completa, quando habilitada;
 - versões do aplicativo Android/iOS;
@@ -185,6 +195,7 @@ O painel possui:
 - ativação do financeiro e bloqueio opcional de presença por inadimplência;
 - configurações de equilíbrio;
 - configurações, votos, formação mensal, premiações e encerramento do Modo Carreira;
+- cadastro e edição de homenagens do Hall da Fama, com título, motivo e temporada;
 - auditoria pesquisável, filtrável e paginada.
 
 A auditoria carrega 10 eventos por página por padrão e permite 10, 25, 50 ou 100 eventos.
@@ -201,13 +212,13 @@ O aplicativo oferece:
 - lista de espera e aprovação administrativa de convidados quando a funcionalidade estiver habilitada;
 - separações salvas e card do jogador;
 - cadastro e remoção de período de ausência na conta;
-- financeiro com histórico próprio para jogadores e resumo mensal para administradores ou moderadores autorizados;
+- financeiro com histórico próprio para jogadores e gestão de mensalidades, cobranças, despesas e fechamento mensal para administradores ou moderadores autorizados;
 - estatísticas avançadas do jogador pelo card, com IPI, forma, consistência, saldo, impacto, parceria e ranking;
 - Destaque e Seleção do Mês, MVP anual e compartilhamento das premiações como imagem;
-- criação de separações para administradores a partir das presenças de uma partida;
-- montagem de times a partir das presenças de uma partida, com revisão, ajustes e rascunhos opcionais;
+- montagem administrativa de times a partir das presenças confirmadas no hub de partidas, com revisão, ajustes e rascunhos opcionais;
 - ordem de chegada por equipe;
 - rascunho e confirmação de resultado;
+- votação e consulta ao resultado do Modo Carreira, incluindo a Seleção da partida em campo;
 - compartilhamento pelo WhatsApp;
 - ajuste administrativo dos pesos de Velocidade, Habilidade e Marcação;
 - cache offline somente para leitura;
@@ -215,6 +226,8 @@ O aplicativo oferece:
 - verificação da versão instalada e orientação para atualização.
 
 Administradores publicam versão, build mínimo, links Android/iOS e notas da versão pelo painel. A publicação atualiza a página `/baixar-app` e notifica os usuários. O rodapé do site também aponta para essa página. Ao publicar mudanças do Match Hub, atualize primeiro o servidor, que fornece `/api/match-hub` e `/api/match-hub/badges`, e somente depois distribua a versão ou OTA mobile compatível.
+
+Para votar na Seleção da partida pelo celular, use uma versão do app compatível com o novo formato ou abra o link da votação no navegador.
 
 ## Tecnologias
 
@@ -349,6 +362,8 @@ npm run db:generate
 
 Em desenvolvimento e no runtime self-hosted, a inicialização também verifica e cria estruturas ausentes de forma idempotente.
 
+A release 3.3.0 inclui a migração [0064 de validação de operações financeiras](drizzle/0064_financial_write_checks.sql) e a [0065 de votação da Seleção da partida](drizzle/0065_match_selection_voting.sql).
+
 Características de persistência:
 
 - consultas preparadas;
@@ -419,10 +434,12 @@ Somente a confirmação oficial do resultado atualiza estatísticas e momentum. 
 | `/separacoes-salvas` | Acesso legado ao histórico de partidas, protegido por login |
 | `/estatisticas` | Rankings, confrontos, Destaque/Seleção do Mês e MVP anual |
 | `/estatisticas/avancadas` | IPI, forma, consistência, impacto, parcerias e equilíbrio |
+| `/hall-da-fama` | Premiações históricas e homenagens |
 | `/partidas` | Hub autenticado de agenda, presenças, times, resultado e votação |
 | `/financeiro` | Gestão ou histórico financeiro, quando o módulo estiver habilitado |
 | `/notificacoes` | Central da conta autenticada |
 | `/conta` | Login, associação, perfil, card e período de ausência |
+| `/conta/passaporte` | Passaporte da Temporada do jogador associado |
 | `/votacao?token=...` | Votação autenticada do Modo Carreira |
 | `/sumula?separationId=...` | Rascunho administrativo |
 | `/baixar-app` | Versões oficiais Android/iOS |
@@ -463,7 +480,7 @@ As rotas retornam JSON. Cookies HTTP-only são usados no site; o aplicativo usa 
 - `POST /api/separations` — criação avulsa encerrada: `410 Gone` para clientes autorizados.
 - `GET/PUT /api/career/draft` — rascunho de súmula.
 - `POST/PUT /api/career/match` — confirmação e correção de resultado.
-- `GET/POST /api/career/vote` — consulta e voto exigem autenticação; somente participantes elegíveis podem votar.
+- `GET/POST /api/career/vote` — consulta e voto autenticados. O formato da partida define os campos da cédula, e o envio exige participação elegível.
 - `GET/PUT/POST/DELETE /api/career/admin` — configuração, acompanhamento e encerramento.
 
 ### Administração
@@ -477,6 +494,7 @@ As rotas retornam JSON. Cookies HTTP-only são usados no site; o aplicativo usa 
 - `GET/PUT /api/instance-config` — identidade, agenda e equipes.
 - `GET/POST /api/finance` — consultas e operações financeiras; mutações exigem `FINANCE_MANAGE`.
 - `GET/PUT/POST /api/admin/mobile-release` — versões Android/iOS.
+- `GET/POST/PUT/DELETE /api/admin/hall-of-fame` — consulta e gestão de homenagens.
 - `GET /api/audit` — auditoria paginada.
 - `GET/POST /api/upload` — fotos validadas.
 
@@ -488,6 +506,7 @@ As rotas retornam JSON. Cookies HTTP-only são usados no site; o aplicativo usa 
 - `POST /api/mobile/separations/proposal` — algoritmo oficial sobre presenças da partida; exige `matchId`. Sem partida, `originalText` ou `playerIds` não geram mais propostas.
 - `GET/PUT /api/mobile/config` — os três pesos editáveis.
 - `POST/PUT /api/mobile/career/match` — resultado idempotente.
+- `GET/POST /api/finance` — consulta e gestão financeira com sessão mobile. Operações de pagamento exigem `idempotencyKey`.
 - `POST/DELETE /api/mobile/notifications` — registro e desativação de push.
 
 ## Segurança
