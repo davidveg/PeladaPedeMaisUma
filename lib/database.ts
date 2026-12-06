@@ -59,7 +59,7 @@ const statements = [
   `CREATE INDEX IF NOT EXISTS career_matches_statistics_status_idx ON career_matches(status,closed_at)`,
   `CREATE TABLE IF NOT EXISTS career_votes (id TEXT PRIMARY KEY, career_match_id TEXT NOT NULL, voter_player_id TEXT NOT NULL, motm_third_id TEXT NOT NULL, motm_second_id TEXT NOT NULL, motm_first_id TEXT NOT NULL, dotm_third_id TEXT NOT NULL, dotm_second_id TEXT NOT NULL, dotm_first_id TEXT NOT NULL, partner_id TEXT, fair_play_id TEXT, defense_id TEXT, created_at TEXT NOT NULL, voter_account_type TEXT, voter_account_id TEXT, UNIQUE(career_match_id,voter_player_id))`,
   `CREATE INDEX IF NOT EXISTS career_votes_match_idx ON career_votes(career_match_id)`,
-  `CREATE TABLE IF NOT EXISTS career_match_contributions (id TEXT PRIMARY KEY, career_match_id TEXT NOT NULL, scorer_player_id TEXT NOT NULL, assist_player_id TEXT, team TEXT NOT NULL, is_own_goal INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS career_match_contributions (id TEXT PRIMARY KEY, career_match_id TEXT NOT NULL, scorer_player_id TEXT NOT NULL, assist_player_id TEXT, team TEXT NOT NULL, is_own_goal INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, goal_position INTEGER)`,
   `CREATE INDEX IF NOT EXISTS career_match_contributions_match_idx ON career_match_contributions(career_match_id)`,
   `CREATE INDEX IF NOT EXISTS career_match_contributions_scorer_idx ON career_match_contributions(scorer_player_id)`,
   `CREATE INDEX IF NOT EXISTS career_match_contributions_assist_idx ON career_match_contributions(assist_player_id)`,
@@ -268,6 +268,9 @@ export async function ensureDb() {
     for(const [column,type] of attendanceBonusColumns) if(!careerMatchColumns.results.some((item:any)=>item.name===column)) await d.prepare(`ALTER TABLE career_matches ADD COLUMN ${column} ${type}`).run();
     const migratedOwnGoal=!contributionColumns.results.some((column:any)=>column.name==="is_own_goal");
     if(migratedOwnGoal) await d.prepare(`ALTER TABLE career_match_contributions ADD COLUMN is_own_goal INTEGER NOT NULL DEFAULT 0`).run();
+    if(!contributionColumns.results.some((column:any)=>column.name==="goal_position")) {
+      await d.prepare(`ALTER TABLE career_match_contributions ADD COLUMN goal_position INTEGER`).run();
+    }
     const separationColumns=await d.prepare(`PRAGMA table_info(team_separations)`).all();
     const migratedArrivalOrder=!separationColumns.results.some((column:any)=>column.name==="arrival_order");
     if(migratedArrivalOrder) await d.prepare(`ALTER TABLE team_separations ADD COLUMN arrival_order TEXT`).run();

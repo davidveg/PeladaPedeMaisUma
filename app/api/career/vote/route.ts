@@ -70,7 +70,7 @@ export async function GET(request: Request) {
       `SELECT scorer_player_id,assist_player_id,team,is_own_goal
        FROM career_match_contributions
        WHERE career_match_id=?
-       ORDER BY created_at`,
+       ORDER BY goal_position, created_at, rowid`,
     ).bind(data.row.id).all()).results as any[];
     contributions = rows.map(goal => ({
       team: goal.team,

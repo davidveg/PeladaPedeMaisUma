@@ -69,7 +69,7 @@ export async function correctConfirmedTeamAssignment(params: { separationId: str
   const now = new Date().toISOString();
   const participation = buildParticipationSnapshot({ input: { reviewed: true, blueIds: nextBlueIds, yellowIds: nextYellowIds }, lineup: snapshot, players: playerRows, administratorId: params.administratorId, now, selectionVoting: careerVotingMode(parseJson(row.config_snapshot, {})) === "MATCH_SELECTION", previousPlayers: [...previous.blue, ...previous.yellow] });
 
-  const contributionRows = (await db().prepare(`SELECT scorer_player_id,assist_player_id,team,is_own_goal FROM career_match_contributions WHERE career_match_id=? ORDER BY created_at`).bind(row.career_id).all()).results as any[];
+  const contributionRows = (await db().prepare(`SELECT scorer_player_id,assist_player_id,team,is_own_goal FROM career_match_contributions WHERE career_match_id=? ORDER BY goal_position, created_at, rowid`).bind(row.career_id).all()).results as any[];
   if (contributionRows.length) {
     const contributions = contributionRows.map(goal => ({ team: goal.team, scorerPlayerId: goal.scorer_player_id, assistPlayerId: goal.assist_player_id, ownGoal: Boolean(goal.is_own_goal) }));
     const validation = validateMatchContributions({ contributions, blueScore: Number(row.blue_score), yellowScore: Number(row.yellow_score), blueIds: nextBlueIds, yellowIds: nextYellowIds });

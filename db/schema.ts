@@ -304,6 +304,7 @@ export const careerSelectionVotes = sqliteTable("career_selection_votes", {
 export const careerMatchContributions = sqliteTable("career_match_contributions", {
   id: text("id").primaryKey(), careerMatchId: text("career_match_id").notNull(), scorerPlayerId: text("scorer_player_id").notNull(),
   assistPlayerId: text("assist_player_id"), team: text("team").notNull(), ownGoal: integer("is_own_goal", { mode: "boolean" }).notNull().default(false), createdAt: text("created_at").notNull(),
+  goalPosition: integer("goal_position"),
 });
 
 export const monthlyCareerAwards = sqliteTable("monthly_career_awards", {

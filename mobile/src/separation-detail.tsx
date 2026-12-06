@@ -2,6 +2,7 @@ import { defaultSelectionFormation } from "./match-selection-field";
 import type { CareerVotingMode, SelectionPosition } from "./types";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, Modal, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { FontAwesome } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "expo-router";
 import DraggableFlatList, { ScaleDecorator, type RenderItemParams } from "react-native-draggable-flatlist";
@@ -38,8 +39,10 @@ export default function SeparationDetail({ id, section = "all", topContent }: { 
   const canManageResults = hasPermission(account, MODERATOR_PERMISSIONS.MATCH_RESULTS_MANAGE);
   const showTeams = section === "all" || section === "teams", showResult = section === "all" || section === "result", showVoting = section === "all" || section === "voting";
   const refreshSeparations = useCallback(() => {
-    void client.invalidateQueries({ queryKey: ["separations"] });
-    void client.invalidateQueries({ queryKey: ["match-hub"] });
+    return Promise.all([
+      client.invalidateQueries({ queryKey: ["separations"] }),
+      client.invalidateQueries({ queryKey: ["match-hub"] }),
+    ]);
   }, [client]);
   const listQuery = useQuery({
     queryKey: ["separations", id],
@@ -69,9 +72,10 @@ export default function SeparationDetail({ id, section = "all", topContent }: { 
     {showVoting && !item.career ? <EmptyState title="Votação ainda indisponível" message="A votação é aberta após a confirmação do resultado, quando o Modo Carreira estiver habilitado."/> : null}
     {showTeams && <><TacticalLineups result={item.snapshot}/><TeamCard title={`TIME ${brand.teamBlueName.toLocaleUpperCase("pt-BR")}`} color={palette.blue} soft={palette.blueSoft} players={item.snapshot.blue} config={item.snapshot}/><TeamCard title={`TIME ${brand.teamYellowName.toLocaleUpperCase("pt-BR")}`} color={palette.yellow} soft={palette.yellowSoft} players={item.snapshot.yellow} config={item.snapshot}/>
     <BalanceDetails result={item.snapshot} fallbackRating={item.balanceClassification}/></>}
-    {showResult && item.career?.contributions?.length ? <Card style={{ gap: 8 }}><Text style={{ fontWeight: "800", color: colors.text }}>Gols e assistências</Text>{item.career.contributions.map((goal, index) => <GoalRow key={index} goal={goal}/>)}</Card> : null}
+    {showResult && item.career?.contributions?.length ? <ConfirmedGoals matchId={item.career.id}
+      contributions={item.career.contributions} canReorder={canManageResults} onSaved={refreshSeparations}/> : null}
     {showTeams && canManageSeparation ? <><Button title="Compartilhar times no WhatsApp" icon="whatsapp" variant="secondary" disabled={!publicQuery.data?.baseUrl} onPress={() => publicQuery.data?.baseUrl && shareText(separationMessage(item, publicQuery.data.baseUrl,{teamBlueName:brand.teamBlueName,teamYellowName:brand.teamYellowName,teamBlueColor:brand.teamBlueColor,teamYellowColor:brand.teamYellowColor})).catch(error => Alert.alert("Compartilhamento indisponível", error.message))}/><ArrivalEditor item={item} onSaved={refreshSeparations}/></> : null}
-    {showResult && canManageResults ? <><MatchPanel item={item} onSaved={refreshSeparations}/>{item.career?.status === "CLOSED" ? <Button title="Compartilhar resultado no WhatsApp" icon="whatsapp" disabled={!publicQuery.data?.baseUrl} onPress={() => publicQuery.data?.baseUrl && shareText(careerResultsMessage(item, publicQuery.data.baseUrl, { siteName: brand.appName, teamBlueName: brand.teamBlueName, teamYellowName: brand.teamYellowName, teamBlueColor: brand.teamBlueColor, teamYellowColor: brand.teamYellowColor })).catch(error => Alert.alert("Compartilhamento indisponível", error.message))}/> : item.career?.votingUrl ? <Button title="Compartilhar votação no WhatsApp" icon="whatsapp" onPress={() => shareText(votingMessage(item, item.career!.votingUrl!,{teamBlueName:brand.teamBlueName,teamYellowName:brand.teamYellowName,teamBlueColor:brand.teamBlueColor,teamYellowColor:brand.teamYellowColor})).catch(error => Alert.alert("Compartilhamento indisponível", error.message))}/> : null}</> : null}
+    {showResult && canManageResults ? <><MatchPanel key={item.career?.contributions?.map(goal => goal.id).join("|") ?? item.id} item={item} onSaved={refreshSeparations}/>{item.career?.status === "CLOSED" ? <Button title="Compartilhar resultado no WhatsApp" icon="whatsapp" disabled={!publicQuery.data?.baseUrl} onPress={() => publicQuery.data?.baseUrl && shareText(careerResultsMessage(item, publicQuery.data.baseUrl, { siteName: brand.appName, teamBlueName: brand.teamBlueName, teamYellowName: brand.teamYellowName, teamBlueColor: brand.teamBlueColor, teamYellowColor: brand.teamYellowColor })).catch(error => Alert.alert("Compartilhamento indisponível", error.message))}/> : item.career?.votingUrl ? <Button title="Compartilhar votação no WhatsApp" icon="whatsapp" onPress={() => shareText(votingMessage(item, item.career!.votingUrl!,{teamBlueName:brand.teamBlueName,teamYellowName:brand.teamYellowName,teamBlueColor:brand.teamBlueColor,teamYellowColor:brand.teamYellowColor})).catch(error => Alert.alert("Compartilhamento indisponível", error.message))}/> : null}</> : null}
     </View></ScrollView></Screen>;
 }
 
@@ -222,7 +226,11 @@ function MatchPanel({ item, onSaved }: { item: Separation; onSaved: () => void }
       </>}
       {track ? <>
         <Text style={{ fontSize: 28, textAlign: "center", fontWeight: "900" }}><Text style={{ color: palette.blue }}>{scores.blue}</Text> × <Text style={{ color: palette.yellow }}>{scores.yellow}</Text></Text>
-        {contributions.map((goal, index) => <Pressable key={index} onPress={() => setEditedContributions(contributions.filter((_, position) => position !== index))}><GoalRow goal={goal}/></Pressable>)}
+        {contributions.map((goal, index) => <GoalRow key={goal.id || index} goal={goal}>
+          <GoalOrderButtons index={index} count={contributions.length} disabled={confirm.isPending || saveDraft.isPending}
+            onMove={direction => setEditedContributions(current => moveGoal(current ?? rawContributions, index, direction))}
+            onRemove={() => setEditedContributions(current => (current ?? rawContributions).filter((_, position) => position !== index))}/>
+        </GoalRow>)}
         <Button title="Adicionar gol" variant="secondary" onPress={() => setModal(true)}/>
         {!item.career ? <Button title="Salvar rascunho agora" variant="secondary" busy={saveDraft.isPending} onPress={() => saveDraft.mutate()}/> : null}
       </> : <View style={{ flexDirection: "row", gap: 12 }}><ScoreField label={brand.teamBlueName} color={palette.blue} value={blueScore} setValue={setEditedBlueScore}/><ScoreField label={brand.teamYellowName} color={palette.yellow} value={yellowScore} setValue={setEditedYellowScore}/></View>}
@@ -250,7 +258,97 @@ function ParticipationSummary({item}:{item:Separation}){
   return <View style={{marginTop:8,paddingTop:10,borderTopWidth:1,borderTopColor:colors.border,alignSelf:"stretch",gap:3}}><Text style={{color:colors.text,fontWeight:"900",textAlign:"center"}}>{actual.size} participantes efetivos</Text><Text style={{color:noShows.length?colors.danger:colors.muted,fontSize:11,lineHeight:16,textAlign:"center"}}>{noShows.length?`${noShows.map(player=>player.displayName).join(", ")} não participou${noShows.length===1?"":"aram"} e não recebeu resultado ou estatísticas.`:"Todos os escalados participaram."}{added.length?` ${added.length} jogador${added.length===1?" foi adicionado":"es foram adicionados"} no fechamento.`:""}</Text></View>;
 }
 
-function GoalRow({ goal }: { goal: Contribution }) { const colors = useThemeColors(); const {config:brand,palette}=useMobileBranding(),blue=goal.team==="BLUE",color=blue?palette.blue:palette.yellow,soft=blue?palette.blueSoft:palette.yellowSoft,name=blue?brand.teamBlueName:brand.teamYellowName;return <View style={{ padding: 10, borderRadius: 9, backgroundColor: soft, borderLeftWidth:4,borderLeftColor:color,flexDirection: "row", gap: 8 }}><View accessibilityLabel={`Gol do time ${name}`} style={{width:12,height:12,borderRadius:6,backgroundColor:color,marginTop:3}}/><Text style={{ flex: 1, color: colors.text, fontWeight: "700" }}>{goal.scorerName || goal.scorerPlayerId}{goal.assistName ? ` · assistência ${goal.assistName}` : ""}</Text>{goal.ownGoal ? <Text style={{ color: colors.danger, fontWeight: "900" }}>GC</Text> : null}</View>; }
+function moveGoal<T>(goals: T[], index: number, direction: -1 | 1) {
+  const target = index + direction;
+  if (index < 0 || index >= goals.length || target < 0 || target >= goals.length) return goals;
+  const next = [...goals];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+function GoalOrderButtons({ index, count, disabled, onMove, onRemove }: {
+  index: number;
+  count: number;
+  disabled?: boolean;
+  onMove: (direction: -1 | 1) => void;
+  onRemove?: () => void;
+}) {
+  const colors = useThemeColors();
+  const label = `lance ${index + 1}`;
+  const arrowStyle = { color: colors.text, fontWeight: "800", fontSize: 20 } as const;
+  const action = (icon: ReactNode, accessibilityLabel: string, unavailable: boolean, onPress: () => void) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: unavailable }}
+      disabled={unavailable} onPress={onPress}
+      style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", opacity: unavailable ? 0.45 : 1 }}>
+      {icon}
+    </Pressable>
+  );
+  return <View style={{ flexDirection: "row" }}>
+    {count > 1 && <>
+      {action(<Text style={arrowStyle}>↑</Text>, `Subir ${label}`, Boolean(disabled || index === 0), () => onMove(-1))}
+      {action(<Text style={arrowStyle}>↓</Text>, `Descer ${label}`, Boolean(disabled || index === count - 1), () => onMove(1))}
+    </>}
+    {onRemove && action(<FontAwesome name="trash-o" size={19} color={colors.danger}/>, `Remover ${label}`, Boolean(disabled), onRemove)}
+  </View>;
+}
+
+function ConfirmedGoals({ matchId, contributions, canReorder, onSaved }: {
+  matchId: string;
+  contributions: Contribution[];
+  canReorder: boolean;
+  onSaved: () => Promise<unknown>;
+}) {
+  const colors = useThemeColors();
+  const [draft, setDraft] = useState<{ previousOrder: string[]; goals: Contribution[] } | null>(null);
+  const goals = draft?.goals ?? contributions;
+  const changed = draft?.goals.some((goal, index) => goal.id !== draft.previousOrder[index]);
+  const save = useMutation({
+    mutationFn: (order: NonNullable<typeof draft>) => apiFetch("/api/career/match/goal-order", jsonMutation("PUT", {
+      matchId, previousOrder: order.previousOrder, goalIds: order.goals.map(goal => goal.id),
+    })),
+    onSuccess: async () => {
+      await onSaved();
+      setDraft(null);
+    },
+  });
+
+  return <Card style={{ gap: 8 }}>
+    <Text style={{ fontWeight: "800", color: colors.text }}>Gols e assistências</Text>
+    {canReorder && contributions.length > 1 && contributions.every(goal => goal.id) && !draft &&
+      <Button title="Reordenar gols" variant="secondary" onPress={() => setDraft({
+        previousOrder: contributions.map(goal => goal.id!), goals: contributions,
+      })}/>}
+    {goals.map((goal, index) => <GoalRow key={goal.id || index} goal={goal}>
+      {draft && <GoalOrderButtons index={index} count={goals.length} disabled={save.isPending} onMove={direction => {
+        setDraft(current => current && { ...current, goals: moveGoal(current.goals, index, direction) });
+      }}/>}
+    </GoalRow>)}
+    {draft && <>
+      <Button title="Salvar ordem" busy={save.isPending} disabled={!changed} onPress={() => save.mutate(draft)}/>
+      <Button title="Cancelar" variant="secondary" disabled={save.isPending} onPress={() => { setDraft(null); save.reset(); }}/>
+      {save.error && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{save.error.message}</Text>}
+    </>}
+  </Card>;
+}
+
+function GoalRow({ goal, children }: { goal: Contribution; children?: ReactNode }) {
+  const colors = useThemeColors();
+  const { config: brand, palette } = useMobileBranding();
+  const blue = goal.team === "BLUE";
+  const color = blue ? palette.blue : palette.yellow;
+  const backgroundColor = blue ? palette.blueSoft : palette.yellowSoft;
+  const teamName = blue ? brand.teamBlueName : brand.teamYellowName;
+
+  return <View style={{ paddingHorizontal: 10, paddingVertical: children ? 2 : 10, borderRadius: 9,
+    backgroundColor, borderLeftWidth: 4, borderLeftColor: color, flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <View accessibilityLabel={`Gol do time ${teamName}`} style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: color }}/>
+    <Text style={{ flex: 1, color: colors.text, fontWeight: "700" }}>
+      {goal.scorerName || goal.scorerPlayerId}{goal.assistName ? ` · assistência ${goal.assistName}` : ""}
+    </Text>
+    {goal.ownGoal && <Text style={{ color: colors.danger, fontWeight: "900" }}>GC</Text>}
+    {children}
+  </View>;
+}
 function ScoreField({ label, color, value, setValue }: { label: string; color: string; value: number; setValue: (value: number) => void }) {
   const { palette, appearance } = useMobileBranding();
   const tone = readableColor(color, [palette.card, palette.input]);
