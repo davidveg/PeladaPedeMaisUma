@@ -4714,6 +4714,70 @@ body:has(:is(.member-page, .app-shell, .finance-page, .statistics-page, .advance
   color: color-mix(in srgb, var(--control-text, #f2f5f3) 54%, transparent);
 }
 
+/* Confirmed-goal ordering belongs to the management surface as well. Reset the
+   generic page header/footer rules here so this inline editor follows the
+   palette configured in Identidade e agenda in both color schemes. */
+.app-shell .career-contribution-summary {
+  border-color: var(--management-line, #34433b);
+  color: var(--management-text, #f2f5f3);
+}
+
+.app-shell .career-contribution-summary > header.goal-order-heading,
+.app-shell .career-contribution-summary > footer.goal-order-heading {
+  position: static;
+  z-index: auto;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  min-height: 58px;
+  margin-inline: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--control-line, #415148);
+  border-radius: 12px;
+  background: var(--control-surface, #202b26);
+  color: var(--control-text, #f2f5f3);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.app-shell .career-contribution-summary > header.goal-order-heading {
+  margin-bottom: 8px;
+}
+
+.app-shell .career-contribution-summary > footer.goal-order-heading {
+  justify-content: flex-end;
+  margin-top: 12px;
+  border-top: 1px solid var(--control-line, #415148);
+}
+
+.app-shell .career-contribution-summary .goal-order-heading h4 {
+  color: var(--control-text, #f2f5f3);
+}
+
+.app-shell .career-contribution-summary :is(.goal-blue, .goal-blue.own-goal) {
+  border-color: var(--blue, #1768e5);
+  background: color-mix(in srgb, var(--control-surface, #202b26) 86%, var(--blue, #1768e5) 14%);
+  color: var(--control-text, #f2f5f3);
+}
+
+.app-shell .career-contribution-summary :is(.goal-yellow, .goal-yellow.own-goal) {
+  border-color: var(--yellow, #f4bf20);
+  background: color-mix(in srgb, var(--control-surface, #202b26) 86%, var(--yellow, #f4bf20) 14%);
+  color: var(--control-text, #f2f5f3);
+}
+
+.app-shell .career-contribution-summary span > :is(i, small),
+.app-shell .career-contribution-summary span > small > em {
+  color: color-mix(in srgb, var(--control-text, #f2f5f3) 68%, transparent);
+}
+
+.app-shell .career-contribution-summary .goal-order-entry > .goal-order-buttons {
+  padding: 3px;
+  border: 1px solid var(--control-line, #415148);
+  border-radius: 12px;
+  background: var(--control-surface, #202b26);
+}
+
 .app-shell .participation-team {
   border-color: var(--control-line, #415148);
   background: var(--control-surface, #202b26);

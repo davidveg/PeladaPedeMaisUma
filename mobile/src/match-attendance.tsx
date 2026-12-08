@@ -12,6 +12,7 @@ import { useMobileBranding, useThemedStyles, useThemeColors } from "@/branding";
 import { type Appearance, type MobilePalette } from "@/theme";
 import { Select } from "@/statistics-ui";
 import { replacementPlayerOptions } from "@/post-separation-replacement";
+import { useNetInfo } from "@react-native-community/netinfo";
 
 type PlayerSection = { key: "goalkeepers" | "monthly" | "guests"; title: string; description: string; data: MatchPlayer[] };
 
@@ -20,12 +21,25 @@ export default function MatchAttendance({ id, topContent }: { id: string; topCon
   const colors = useThemeColors();
   const { account } = useAuth(), router = useRouter(), client = useQueryClient();
   const { config } = useMobileBranding();
+  const network = useNetInfo();
+  const offline = network.isConnected === false || network.isInternetReachable === false;
   const canManageMatches = hasPermission(account, MODERATOR_PERMISSIONS.MATCHES_MANAGE);
+  const canCancel = hasPermission(account, MODERATOR_PERMISSIONS.MATCHES_CANCEL);
   const canManageAttendance = hasPermission(account, MODERATOR_PERMISSIONS.MATCH_ATTENDANCE_MANAGE);
   const canManageSeparations = hasPermission(account, MODERATOR_PERMISSIONS.SEPARATIONS_MANAGE);
   const canReadAdminMatches = hasAnyPermission(account, [MODERATOR_PERMISSIONS.MATCHES_MANAGE, MODERATOR_PERMISSIONS.MATCH_ATTENDANCE_MANAGE, MODERATOR_PERMISSIONS.MATCHES_CANCEL, MODERATOR_PERMISSIONS.SEPARATIONS_MANAGE]);
   const query = useQuery({ queryKey: ["matches", id, canReadAdminMatches], queryFn: () => apiFetch<MatchListPayload>(`${canReadAdminMatches ? "/api/admin/matches" : "/api/matches"}?id=${encodeURIComponent(id)}`) });
   const item = query.data?.matches.find(match => match.id === id);
+  const cancellation = useMutation({
+    networkMode: "always",
+    mutationFn: () => apiFetch<{ message: string }>("/api/admin/matches", jsonMutation("PATCH", { action: "cancel", matchId: id })),
+    onSuccess: async result => {
+      await Promise.all(["matches", "management-matches", "management-pending-results", "match-hub", "separations", "notifications", "finance"]
+        .map(key => client.invalidateQueries({ queryKey: [key] })));
+      Alert.alert("Partida cancelada", result.message);
+    },
+    onError: error => Alert.alert("Não foi possível cancelar a partida", error.message),
+  });
   const mutation = useMutation({
     mutationFn: ({ playerId, status, guestAction }: { playerId?: string; status?: "PRESENT" | "ABSENT"; guestAction?: "ADD" | "REMOVE" }) => canManageAttendance && playerId
       ? apiFetch("/api/admin/matches", jsonMutation("PATCH", guestAction
@@ -65,6 +79,15 @@ export default function MatchAttendance({ id, topContent }: { id: string; topCon
         {item.viewer.playerId ? <View style={styles.buttons}>{!guestManaged && <Button title="✓ Vou jogar" busy={mutation.isPending} disabled={!item.viewer.canConfirmPresence || goalkeeperLimitReached} onPress={() => answer("PRESENT")}/>}<Button title="× Não vou" busy={mutation.isPending} disabled={!item.viewer.canRespond} variant="danger" onPress={() => answer("ABSENT")}/></View> : <Text style={styles.warning}>Associe sua conta a um jogador para responder.</Text>}
       </Card> : <Text style={styles.adminTitle}>Confirmação administrativa</Text>}
       {item.status === "OPEN" && (canReadAdminMatches || item.shareMessage) ? <View style={styles.matchActions}>{canManageMatches ? <Button title="Editar data e regras" variant="secondary" onPress={() => router.push(`/matches/manage?id=${item.id}` as never)}/> : null}{item.shareMessage ? <Button title="Compartilhar parcial no WhatsApp" icon="whatsapp" variant="secondary" onPress={() => shareText(item.shareMessage).catch(error => Alert.alert("Compartilhamento indisponível", error.message))}/> : null}</View> : null}
+      {canCancel && (item.status === "OPEN" || item.canCancelAfterTeams) && <View style={styles.matchActions}>
+        <Button title="Cancelar partida" variant="danger" disabled={offline} busy={cancellation.isPending}
+          onPress={() => Alert.alert(`Cancelar ${item.title}?`, item.canCancelAfterTeams
+            ? "Os participantes serão avisados. A escalação publicada será preservada para auditoria."
+            : "A lista de presenças será encerrada e os participantes serão avisados.", [
+            { text: "Voltar", style: "cancel" },
+            { text: "Cancelar partida", style: "destructive", onPress: () => cancellation.mutate() },
+          ])}/>
+      </View>}
       {!canManageAttendance && <Roster item={item}/>}
     </>}
     renderSectionHeader={({ section }) => <View style={[styles.sectionHeader, section.key === "goalkeepers" && styles.goalkeeperHeader, section.key === "guests" && styles.guestHeader]}><View><Text style={[styles.sectionTitle, section.key === "goalkeepers" && styles.goalkeeperHeaderText, section.key === "guests" && styles.guestHeaderText]}>{section.title}</Text><Text style={styles.sectionDescription}>{section.description}</Text></View><Text style={[styles.sectionCount, section.key === "goalkeepers" && styles.goalkeeperCount, section.key === "guests" && styles.guestCount]}>{section.data.length}</Text></View>}

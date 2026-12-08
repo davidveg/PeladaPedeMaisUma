@@ -11,6 +11,7 @@ import { passwordResetEndpoint } from "@/password-recovery";
 import { useMobileBranding } from "@/branding";
 import type { MobilePalette } from "@/theme";
 import type { Account, NotificationPreferences, PlayerAbsence } from "@/types";
+import { canOpenManagement, managementHref } from "@/management";
 
 export default function AccountScreen() {
   const { palette: colors } = useMobileBranding();
@@ -18,6 +19,10 @@ export default function AccountScreen() {
   const [recovery, setRecovery] = useState(false);
   const confirm = () => Alert.alert("Sair do aplicativo?", "A sessão deste aparelho será revogada.", [{ text: "Cancelar", style: "cancel" }, { text: "Sair", style: "destructive", onPress: async () => { await logout(); client.clear(); router.replace("/login"); } }]);
   return <Screen><Header title="Conta"/><ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}><Card style={{ gap: 8 }}><Text style={{ fontSize: 18, color: colors.text, fontWeight: "800" }}>{account?.email}</Text><Text style={{ color: colors.muted }}>{account?.role === "admin" ? "Administrador" : account?.role === "moderator" ? "Moderador" : "Jogador"}</Text>{!account?.playerId ? <Text style={{ color: colors.warning, fontWeight: "700" }}>Esta conta ainda não está associada a um jogador. Solicite a aprovação de um administrador.</Text> : null}</Card>
+    {canOpenManagement(account) && <Card style={{ gap: 10 }}>
+      <Text style={{ color: colors.text, fontSize: 17, fontWeight: "900" }}>Gestão da pelada</Text>
+      <Button title="Central de gestão" icon="shield" onPress={() => router.push(managementHref)}/>
+    </Card>}
     <AppearanceCard/>
     <Card style={{ gap: 10 }}><Text style={{ fontWeight: "900", color: colors.text, fontSize: 17 }}>Números da pelada</Text><Text style={{ color: colors.muted, lineHeight: 20 }}>Rankings, destaques mensais, confrontos e análises de todos os jogadores.</Text><Button title="Estatísticas da pelada" icon="bar-chart" variant="secondary" onPress={() => router.push("/statistics" as never)}/></Card>
     {account?.playerId ? <PlayerAbsenceCard/> : null}

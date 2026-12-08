@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
 import type { ApiError } from "@/api";
 import { useMobileBranding } from "@/branding";
@@ -23,13 +23,15 @@ const movementStatus = options(["ACTIVE", "Confirmadas"], ["REVERSED", "Estornad
 
 type ManageProps = { data: ManagerFinance; readOnly: boolean; open(form: FinanceForm): void };
 
-export function FinanceManagement({ data, stale, refresh, refreshAfterWrite, section, onSection }: {
+export function FinanceManagement({ data, stale, refresh, refreshAfterWrite, section, onSection, newCharge, clearNewCharge }: {
   data: ManagerFinance;
   stale: boolean;
   refresh(): Promise<unknown>;
   refreshAfterWrite(): Promise<unknown>;
   section: string;
   onSection(value: string): void;
+  newCharge?: string;
+  clearNewCharge?: () => void;
 }) {
   const [extraSection, setExtraSection] = useState("movements");
   const [form, setForm] = useState<FinanceForm | null>(null);
@@ -39,6 +41,18 @@ export function FinanceManagement({ data, stale, refresh, refreshAfterWrite, sec
   const readOnly = stale || reloading;
   const locked = readOnly || !!data.closure;
   const manage = { data, readOnly, open };
+
+  useEffect(() => {
+    if (!newCharge) return;
+    clearNewCharge?.();
+    onSection("charges");
+    if (locked) {
+      setNotice(data.closure ? "A competência está fechada." : "Atualize o financeiro antes de criar uma cobrança.");
+      return;
+    }
+    setNotice("");
+    setForm({ kind: "charge" });
+  }, [newCharge, clearNewCharge, onSection, locked, data.closure]);
 
   function open(next: FinanceForm) {
     if (readOnly) return;

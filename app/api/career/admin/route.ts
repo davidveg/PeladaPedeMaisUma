@@ -7,13 +7,19 @@ const adminRequired=(request:Request)=>request.method==="PUT"?fullAdminRequired(
 
 export async function GET(request:Request){
   if(!(await adminRequired(request)))return Response.json({error:"Não autorizado"},{status:401});await ensureDb();
-  if(new URL(request.url).searchParams.get("configOnly")==="1")return Response.json({config:await getCareerConfig()},{headers:{"cache-control":"no-store"}});
-  const open=(await db().prepare(`SELECT * FROM career_matches WHERE status='OPEN' AND closes_at<=?`).bind(new Date().toISOString()).all()).results;
+  const params = new URL(request.url).searchParams;
+  if(params.get("configOnly")==="1")return Response.json({config:await getCareerConfig()},{headers:{"cache-control":"no-store"}});
+  const selectedMatchId = params.get("matchId");
+  if (selectedMatchId && !await staffRequired(request, "CAREER_VOTES_MANAGE")) {
+    return Response.json({ error: "Sem permissão para gerenciar votações." }, { status: 403 });
+  }
+  const open=(await db().prepare(`SELECT * FROM career_matches WHERE status='OPEN' AND closes_at<=? AND (? IS NULL OR id=?)`).bind(new Date().toISOString(), selectedMatchId, selectedMatchId).all()).results;
   for(const match of open) await finalizeIfExpired(match);
   const config=await getCareerConfig();
-  const rows=(await db().prepare(`SELECT c.*,s.match_title,s.match_date,s.snapshot FROM career_matches c JOIN team_separations s ON s.id=c.separation_id ORDER BY c.created_at DESC`).all()).results;
+  const rows=(await db().prepare(`SELECT c.*,s.match_title,s.match_date,s.snapshot FROM career_matches c JOIN team_separations s ON s.id=c.separation_id WHERE (? IS NULL OR (c.id=? AND c.status='OPEN')) ORDER BY c.created_at DESC`).bind(selectedMatchId, selectedMatchId).all()).results;
   const matches=[];
   for(const row of rows){const snapshot=(row as any).participation_snapshot?JSON.parse((row as any).participation_snapshot):JSON.parse((row as any).snapshot),players=[...(snapshot.blue||[]),...(snapshot.yellow||[])],names=Object.fromEntries(players.map((player:any)=>[player.id,player.displayName]));const votes=(await db().prepare(`SELECT * FROM career_ballots WHERE career_match_id=? ORDER BY created_at`).bind((row as any).id).all()).results.map((vote:any)=>({id:vote.id,voterPlayerId:vote.voter_player_id,voterName:names[vote.voter_player_id]||"Jogador",matchSelection:vote.selection_picks?parseSelectionPicks(vote.selection_picks).map(pick=>({...pick,name:names[pick.playerId]||"Jogador"})):undefined,motm:[vote.motm_first_id,vote.motm_second_id,vote.motm_third_id].map((id:string)=>({id,name:names[id]||"Jogador"})),dotm:[vote.dotm_first_id,vote.dotm_second_id,vote.dotm_third_id].map((id:string)=>({id,name:names[id]||"Jogador"})),partner:vote.partner_id?{id:vote.partner_id,name:names[vote.partner_id]||"Jogador"}:null,fairPlay:vote.fair_play_id?{id:vote.fair_play_id,name:names[vote.fair_play_id]||"Jogador"}:null,defense:vote.defense_id?{id:vote.defense_id,name:names[vote.defense_id]||"Jogador"}:null,createdAt:vote.created_at}));matches.push({...careerMatchFromRow(row),matchTitle:(row as any).match_title,matchDate:(row as any).match_date,votes});}
+  if (selectedMatchId) return Response.json({ matches }, { headers: { "cache-control": "no-store" } });
   return Response.json({config,matches,awards:await getCareerAwardControl()});
 }
 

@@ -7,6 +7,7 @@ import { playerTypeValidationError } from "../../../lib/player-types";
 import { normalizeSecondaryPosition, secondaryPositionValidationError } from "../../../lib/player-positions";
 import { finalizeUploadAttachment, validateUploadAttachment } from "../../../lib/upload-lifecycle";
 import { addMonthlyPlayerToGeneratedCompetences, cancelFutureMonthlyChargesForFormerMonthlyPlayer } from "../../../lib/finance-service";
+import { loadPlayerManagement } from "../../../lib/player-management";
 
 const map = (row: any) => ({
   ...row,
@@ -32,6 +33,13 @@ const map = (row: any) => ({
 
 export async function GET(request: Request) {
   if (!(await currentPlayerAccount(request))) return Response.json({ error: "Não autorizado." }, { status: 401 });
+  if (new URL(request.url).searchParams.get("view") === "management") {
+    const staff = await staffRequired(request, "PLAYERS_MANAGE");
+    if (!staff) return Response.json({ error: "Sem permissão para gerenciar jogadores." }, { status: 403 });
+    await ensureDb();
+    await ensureCareerSeasonCurrent();
+    return Response.json(await loadPlayerManagement(), { headers: { "cache-control": "no-store" } });
+  }
   if (!(await staffRequiredAny(request,["PLAYERS_MANAGE","SEPARATIONS_MANAGE","MATCH_RESULTS_MANAGE"]))) return Response.json({ error: "Sem permissão para consultar os dados administrativos dos jogadores." }, { status: 403 });
   await ensureDb();
   await ensureCareerSeasonCurrent();
@@ -84,8 +92,11 @@ export async function PUT(request: Request) {
   if (typeError) return Response.json({ error: typeError }, { status: 400 });
   const positionError = secondaryPositionValidationError(player.primaryPosition, player.secondaryPosition, player.type);
   if (positionError) return Response.json({ error: positionError }, { status: 400 });
-  const previous: any = await db().prepare(`SELECT full_name,display_name,nickname,type,primary_position,secondary_position,speed,skill,marking,tactical_intelligence,competitiveness,goalkeeper_positioning,goal_exit,goalkeeper_safety,goalkeeper_leadership,photo_url,active,notes FROM players WHERE id=? AND deleted_at IS NULL`).bind(player.id).first();
+  const previous: any = await db().prepare(`SELECT full_name,display_name,nickname,type,primary_position,secondary_position,speed,skill,marking,tactical_intelligence,competitiveness,goalkeeper_positioning,goal_exit,goalkeeper_safety,goalkeeper_leadership,photo_url,active,notes,updated_at FROM players WHERE id=? AND deleted_at IS NULL`).bind(player.id).first();
   if (!previous) return Response.json({ error: "Jogador não encontrado." }, { status: 404 });
+  if (player.expectedUpdatedAt != null && player.expectedUpdatedAt !== previous.updated_at) {
+    return Response.json({ error: "O cadastro foi alterado. Atualize os dados antes de tentar novamente." }, { status: 409 });
+  }
   const secondaryPosition = Object.prototype.hasOwnProperty.call(player, "secondaryPosition") ? normalizeSecondaryPosition(player.primaryPosition, player.secondaryPosition, player.type) : normalizeSecondaryPosition(player.primaryPosition, previous.secondary_position, player.type);
   const nextPhotoUrl = player.photoUrl || null, photoChanged = nextPhotoUrl !== (previous.photo_url || null);
   let uploadReference;
@@ -94,8 +105,11 @@ export async function PUT(request: Request) {
     if (!validation.reference) return Response.json({ error: validation.error }, { status: 400 });
     uploadReference = validation.reference;
   }
-  await db().prepare(`UPDATE players SET full_name=?,display_name=?,nickname=?,aliases=?,type=?,primary_position=?,secondary_position=?,speed=?,skill=?,marking=?,tactical_intelligence=?,competitiveness=?,goalkeeper_positioning=?,goal_exit=?,goalkeeper_safety=?,goalkeeper_leadership=?,photo_url=?,active=?,notes=?,updated_at=? WHERE id=? AND deleted_at IS NULL`)
-    .bind(player.fullName, player.displayName, player.nickname || null, JSON.stringify(player.aliases || []), player.type, player.primaryPosition, secondaryPosition, values.speed, values.skill, values.marking, values.tacticalIntelligence, values.competitiveness, values.goalkeeperPositioning, values.goalExit, values.goalkeeperSafety, values.goalkeeperLeadership, nextPhotoUrl, player.active ? 1 : 0, player.notes || null, new Date().toISOString(), player.id).run();
+  const updated = await db().prepare(`UPDATE players SET full_name=?,display_name=?,nickname=?,aliases=?,type=?,primary_position=?,secondary_position=?,speed=?,skill=?,marking=?,tactical_intelligence=?,competitiveness=?,goalkeeper_positioning=?,goal_exit=?,goalkeeper_safety=?,goalkeeper_leadership=?,photo_url=?,active=?,notes=?,updated_at=? WHERE id=? AND deleted_at IS NULL AND (? IS NULL OR updated_at=?)`)
+    .bind(player.fullName, player.displayName, player.nickname || null, JSON.stringify(player.aliases || []), player.type, player.primaryPosition, secondaryPosition, values.speed, values.skill, values.marking, values.tacticalIntelligence, values.competitiveness, values.goalkeeperPositioning, values.goalExit, values.goalkeeperSafety, values.goalkeeperLeadership, nextPhotoUrl, player.active ? 1 : 0, player.notes || null, new Date().toISOString(), player.id, player.expectedUpdatedAt ?? null, player.expectedUpdatedAt ?? null).run();
+  if (Number(updated.meta?.changes ?? 0) === 0) {
+    return Response.json({ error: "O cadastro mudou durante a edição. Atualize os dados antes de tentar novamente." }, { status: 409 });
+  }
   if (photoChanged) await finalizeUploadAttachment(uploadReference, previous.photo_url);
   await audit(admin.id, "UPDATE", "player", player.id, { displayName: player.displayName, type: player.type, primaryPosition: player.primaryPosition, secondaryPosition, ...values, active: Boolean(player.active), photoUrl: player.photoUrl || null }, previous);
   if (player.type === "monthly" && player.active && (previous.type !== "monthly" || !previous.active)) await addMonthlyPlayerToGeneratedCompetences(String(player.id), admin);

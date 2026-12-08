@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ApiError, apiFetch } from "@/api";
 import { useAuth } from "@/auth";
@@ -14,6 +14,9 @@ import { FinanceRow, FinanceTabs, FinanceText } from "@/finance-ui";
 export default function FinanceScreen() {
   const { config, palette } = useMobileBranding();
   const { account } = useAuth();
+  const router = useRouter();
+  const { newCharge } = useLocalSearchParams<{ newCharge?: string }>();
+  const clearNewCharge = useCallback(() => router.setParams({ newCharge: undefined }), [router]);
   const queryClient = useQueryClient();
   const [competence, setCompetence] = useState(() => localFinanceDate().slice(0, 7));
   const [section, setSection] = useState("summary");
@@ -43,7 +46,8 @@ export default function FinanceScreen() {
       {query.isError && <ErrorState message={query.error.message} retry={() => void refetch()}/>}
       {data && (canManageFinance(data)
         ? <FinanceManagement data={data} stale={query.isError} refresh={refetch}
-          refreshAfterWrite={() => queryClient.invalidateQueries({ queryKey: ["finance", account?.id] })} section={section} onSection={setSection}/>
+          refreshAfterWrite={() => queryClient.invalidateQueries({ queryKey: ["finance", account?.id] })} section={section} onSection={setSection}
+          newCharge={newCharge} clearNewCharge={clearNewCharge}/>
         : <PlayerFinanceContent data={data}/>)}
       {query.isPending && !query.isError && <FinanceText muted>Carregando informações financeiras…</FinanceText>}
     </ScrollView>

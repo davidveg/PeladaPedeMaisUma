@@ -27,6 +27,7 @@ import { hasPermission, MODERATOR_PERMISSIONS } from "@/moderator-permissions";
 import { TacticalLineups } from "@/tactical-lineups";
 import { AchievementBadge } from "@/achievement-badge";
 import { CollectiveBadge } from "@/collective-badge";
+import { VotingManagement } from "@/voting-management";
 
 type DraftParticipation = { blueIds: string[]; yellowIds: string[]; selectionPositions?: Record<string, SelectionPosition> };
 type DraftPayload = { votingMode?: CareerVotingMode; enabled: boolean; trackContributions: boolean; officialResultConfirmed: boolean; players: { blue: Player[]; yellow: Player[] }; participation: DraftParticipation & { reviewed: boolean }; eligiblePlayers: Player[]; draft: { contributions: Contribution[]; blueScore: number; yellowScore: number; participation?: DraftParticipation; updatedAt?: string } };
@@ -42,6 +43,8 @@ export default function SeparationDetail({ id, section = "all", topContent }: { 
     return Promise.all([
       client.invalidateQueries({ queryKey: ["separations"] }),
       client.invalidateQueries({ queryKey: ["match-hub"] }),
+      client.invalidateQueries({ queryKey: ["management-pending-results"] }),
+      client.invalidateQueries({ queryKey: ["management-open-votes"] }),
     ]);
   }, [client]);
   const listQuery = useQuery({
@@ -67,6 +70,8 @@ export default function SeparationDetail({ id, section = "all", topContent }: { 
     {showResult&&item.career?.recap?<RoundRecap item={item} baseUrl={publicQuery.data?.baseUrl}/>:null}
     {showTeams && canManageSeparation && (!item.career || (account?.role === "admin" && item.canCorrectConfirmedTeams)) ? <TeamAssignmentEditor key={`${item.snapshot.blue.map(player=>player.id).join("-")}|${item.snapshot.yellow.map(player=>player.id).join("-")}`} item={item} confirmed={Boolean(item.career)} onSaved={refreshSeparations}/> : null}
     {section === "voting" && item.career?.config ? <CareerRulesCard rules={item.career.config}/> : null}
+    {showVoting && item.career?.status === "OPEN" && account && hasPermission(account, MODERATOR_PERMISSIONS.CAREER_VOTES_MANAGE) &&
+      <VotingManagement matchId={item.career.id} accountId={account.id} onChanged={refreshSeparations}/>}
     {showVoting && item.career?.status === "OPEN" ? <CareerVoting token={item.career.votingToken} onChanged={refreshSeparations}/> : null}
     {showVoting && item.career?.status === "CLOSED" ? <CareerVotingResults item={item}/> : null}
     {showVoting && !item.career ? <EmptyState title="Votação ainda indisponível" message="A votação é aberta após a confirmação do resultado, quando o Modo Carreira estiver habilitado."/> : null}
@@ -279,7 +284,9 @@ function GoalOrderButtons({ index, count, disabled, onMove, onRemove }: {
   const action = (icon: ReactNode, accessibilityLabel: string, unavailable: boolean, onPress: () => void) => (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: unavailable }}
       disabled={unavailable} onPress={onPress}
-      style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", opacity: unavailable ? 0.45 : 1 }}>
+      style={{ minHeight: 44, minWidth: 44, marginLeft: 4, alignItems: "center", justifyContent: "center",
+        borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.secondary,
+        opacity: unavailable ? 0.45 : 1 }}>
       {icon}
     </Pressable>
   );

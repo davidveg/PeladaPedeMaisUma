@@ -55,6 +55,7 @@ export type ScheduledMatch = {
   id: string; title: string; matchAt: string; confirmationDeadline: string; location?: string | null;
   maxChanges: number; status: "OPEN" | "CLOSED" | "CANCELLED"; acceptingResponses: boolean; separationId?: string | null;
   canReplaceAfterTeams?: boolean;
+  canCancelAfterTeams?: boolean;
   lineup?: { blue: MatchPlayer[]; yellow: MatchPlayer[] } | null;
   separationDraft?: { enabled: boolean; exists: boolean; stale: boolean; updatedAt?: string | null };
   counts: { present: number; absent: number; pending: number; preconfirmed?: number }; attendance: MatchAttendance[];

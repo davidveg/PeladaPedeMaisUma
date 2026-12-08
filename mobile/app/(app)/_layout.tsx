@@ -8,7 +8,6 @@ import { apiFetch } from "@/api";
 import { useAuth } from "@/auth";
 import { useMobileBranding } from "@/branding";
 import { financeEntryVisible } from "@/finance";
-import { hasPermission, MODERATOR_PERMISSIONS } from "@/moderator-permissions";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -36,7 +35,6 @@ export default function AppLayout() {
   });
   if (loading || brandingLoading) return <View style={[styles.loading, { backgroundColor: palette.cream }]}><ActivityIndicator color={palette.green}/></View>;
   if (!account) return <Redirect href="/login"/>;
-  const canConfigureWeights = hasPermission(account, MODERATOR_PERMISSIONS.BALANCE_CONFIG_MANAGE);
   const financeVisible = financeEntryVisible(account, instanceConfig.financeEnabled);
   const pendingVotes = badgesQuery.data?.votes || 0;
   const pendingMatches = badgesQuery.data?.attendance || 0;
@@ -102,9 +100,10 @@ export default function AppLayout() {
     }}/>
     <Tabs.Screen name="config" options={{
       title: "Pesos",
-      href: canConfigureWeights ? undefined : null,
-      tabBarIcon: ({ focused, color }) => <TabIcon focused={focused} color={color} active="options" inactive="options-outline"/>,
+      href: null,
     }}/>
+    <Tabs.Screen name="management/index" options={{ href: null, title: "Central de gestão" }}/>
+    <Tabs.Screen name="management/players" options={{ href: null, title: "Gestão de jogadores" }}/>
     <Tabs.Screen name="account" options={{
       title: "Conta",
       tabBarIcon: ({ focused, color }) => <TabIcon focused={focused} color={color} active="person-circle" inactive="person-circle-outline"/>,
