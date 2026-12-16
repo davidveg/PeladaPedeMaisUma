@@ -1,6 +1,41 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMonthAward, buildMonthlyCareerHighlights, buildPublicStatistics, hydrateMonthlyAwardDetails } from "../lib/public-statistics.ts";
+import { buildSeasonMvp } from "../lib/season-mvp.ts";
+
+test("pódio da temporada pondera os cinco critérios com as referências da temporada", () => {
+  const lourenco = { id: "g", displayName: "Lourenço", type: "goalkeeper" };
+  const cussa = { id: "c", displayName: "Cussa", type: "monthly" };
+  const david = { id: "d", displayName: "David", type: "monthly" };
+  const aranha = { id: "a", displayName: "Aranha", type: "goalkeeper" };
+  const standing = (player, totalMomentum) => ({ player, totalMomentum });
+  const awards = [
+    { playerOfMonth: standing(cussa, 1), selection: [standing(cussa, 1), standing(david, .1), standing(lourenco, .9)] },
+    { playerOfMonth: standing(aranha, .7), selection: [standing(aranha, .7), standing(david, .2)] },
+    { playerOfMonth: null, selection: [standing(cussa, .3), standing(aranha, .4), standing(david, .2)] },
+    { playerOfMonth: null, selection: [standing(lourenco, .6)] },
+    { playerOfMonth: standing(lourenco, .6), selection: [standing(lourenco, .6), standing(david, .2)] },
+  ];
+  const performance = [
+    { player: lourenco, games: 12, ipi: { value: 57 } },
+    { player: cussa, games: 11, ipi: { value: 62.6 } },
+    { player: david, games: 16, ipi: { value: 48.5 } },
+    { player: aranha, games: 9, ipi: { value: 47.8 } },
+  ];
+  const { podium, references } = buildSeasonMvp(awards, performance, 17);
+  assert.deepEqual(references, { selections: 4, playerOfMonthAwards: 1, momentum: 2.1, ipi: 100, participation: 17 });
+  assert.deepEqual(podium.map(entry => [entry.player.id, entry.place, entry.score]), [
+    ["g", 1, 80.74], ["c", 2, 63.30], ["d", 3, 58.82],
+  ]);
+});
+
+test("mais jogos prevalecem quando a nota final do MVP empata", () => {
+  const result = buildSeasonMvp([], [
+    { player: { id: "a", displayName: "Ana", type: "monthly" }, games: 4, ipi: { value: 65 } },
+    { player: { id: "b", displayName: "Bia", type: "monthly" }, games: 6, ipi: { value: 50 } },
+  ], 10);
+  assert.deepEqual(result.podium.map(entry => [entry.player.id, entry.score]), [["b", 19], ["a", 19]]);
+});
 
 const players = [
   { id: "a", displayName: "Ana", type: "monthly" },

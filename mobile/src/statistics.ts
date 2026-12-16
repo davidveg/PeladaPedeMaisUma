@@ -18,7 +18,12 @@ export type GeneralStatistics = Period & {
   attendance: { player: StatsPlayer; presences: number; rate: number }[];
   coverage: { matches: number; matchesWithContributions: number };
   streaks: { winning: Streak; unbeaten: Streak };
-  careerHighlights: { year: number; focusMonth: string; focusMonthClosed: boolean; focus: MonthlyAward | null; history: MonthlyAward[]; annualMvp: { player: StatsPlayer; selections: number; playerOfMonthAwards: number; momentum: number; place: number; medal: string }[]; annualMvpAvailable: boolean; annualMvpAvailableAt: string };
+  careerHighlights: {
+    year: number; focusMonth: string; focusMonthClosed: boolean; focus: MonthlyAward | null; history: MonthlyAward[];
+    annualMvp: { player: StatsPlayer; selections: number; playerOfMonthAwards: number; momentum: number; place: number; medal: string; score?: number; games?: number }[];
+    annualMvpAvailable: boolean; annualMvpAvailableAt: string;
+    mvpRules?: { weights: { selections: number; playerOfMonthAwards: number; momentum: number; ipi: number; participation: number } } | null;
+  };
   versus: { playerA: StatsPlayer | null; playerB: StatsPlayer | null; winsA: number; winsB: number; draws: number; totalMatches?: number; matchDetailsRestricted?: boolean; matches: (StatsMatch & { teamA: string; teamB: string; result: string })[] };
 };
 export type PlayerStatistics = {

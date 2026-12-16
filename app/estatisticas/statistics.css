@@ -163,3 +163,8 @@
   .statistics-label-long{display:none}
   .statistics-label-short{display:inline}
 }
+.mvp-rules{margin:0 0 18px;padding:16px 18px;border:1px solid var(--control-line,#4a5851);border-radius:14px}
+.mvp-rules h3{margin:0;font-size:14px;font-weight:800}
+.mvp-rules ul{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 0;padding:0;list-style:none;font-size:12px}
+.mvp-rules li{display:flex;align-items:baseline;gap:6px}
+.mvp-rules p{margin:6px 0 0;font-size:12px;line-height:1.5}

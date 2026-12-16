@@ -258,6 +258,11 @@ export function buildMonthAward(month: string, matches: StatisticsMatch[], playe
 }
 
 export function buildAnnualMvpFromAwards(awards: MonthlyCareerAward[]) {
+  return placeMvpPodium(collectMonthlyMvpTotals(awards)
+    .sort((a, b) => b.selections - a.selections || b.playerOfMonthAwards - a.playerOfMonthAwards || b.momentum - a.momentum || byPlayerName(a.player, b.player)));
+}
+
+export function collectMonthlyMvpTotals(awards: MonthlyCareerAward[]) {
   const mvpTotals = new Map<string, { player: StatisticsPlayer; selections: number; playerOfMonthAwards: number; momentum: number }>();
   for (const award of awards) {
     for (const member of award.selection) {
@@ -272,8 +277,11 @@ export function buildAnnualMvpFromAwards(awards: MonthlyCareerAward[]) {
       mvpTotals.set(current.player.id, current);
     }
   }
-  return [...mvpTotals.values()]
-    .sort((a, b) => b.selections - a.selections || b.playerOfMonthAwards - a.playerOfMonthAwards || b.momentum - a.momentum || byPlayerName(a.player, b.player))
+  return [...mvpTotals.values()];
+}
+
+export function placeMvpPodium<T extends { momentum: number }>(ranked: T[]) {
+  return ranked
     .slice(0, 3)
     .map((entry, index) => ({ ...entry, place: index + 1, medal: (["Bola de Ouro", "Bola de Prata", "Bola de Bronze"] as const)[index], momentum: round(entry.momentum) }));
 }

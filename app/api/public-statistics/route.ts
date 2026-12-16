@@ -1,7 +1,8 @@
 import { currentPlayerAccount, db, ensureDb } from "../../../lib/database";
 import { buildMonthlyCareerHighlights, buildPublicStatistics, type MonthlyCareerAward, type StatisticsMatch } from "../../../lib/public-statistics";
-import { tryFinalizeCurrentMonthFromHistory } from "../../../lib/career-awards";
+import { loadSeasonMvp, tryFinalizeCurrentMonthFromHistory } from "../../../lib/career-awards";
 import { finalizeIfExpired } from "../../../lib/career-service";
+import { seasonMvpRules } from "../../../lib/season-mvp";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
       FROM career_matches c JOIN team_separations s ON s.id=c.separation_id
       WHERE s.deleted_at IS NULL AND COALESCE(s.match_date,substr(c.created_at,1,10)) BETWEEN ? AND ?
       ORDER BY COALESCE(s.match_date,substr(c.created_at,1,10)),c.created_at`).bind(yearFrom, yearTo).all(),
-    db().prepare(`SELECT next_season_reset_at,monthly_team_goalkeepers,monthly_team_defenders,monthly_team_midfielders,monthly_team_attackers,monthly_selection_minimum_matches FROM career_configuration WHERE id=1`).first(),
+    db().prepare(`SELECT season_number,season_started_at,next_season_reset_at,monthly_team_goalkeepers,monthly_team_defenders,monthly_team_midfielders,monthly_team_attackers,monthly_selection_minimum_matches FROM career_configuration WHERE id=1`).first(),
   ]);
 
   const players = (playerRows.results as Record<string, unknown>[]).map(row => ({
@@ -88,12 +89,23 @@ export async function GET(request: Request) {
     const award = parseJson(row.snapshot, null) as MonthlyCareerAward | null;
     return award?.month ? [visibleMonthlyAward(award, visiblePlayerIds)] : [];
   });
-  const careerHighlights = buildMonthlyCareerHighlights(players, yearMatches, selectedYear, today, focusMonth, annualAwardsAvailableAt, finalizedAwards, monthlyFormation, monthlySelectionMinimumMatches);
+  const monthlyHighlights = buildMonthlyCareerHighlights(players, yearMatches, selectedYear, today, focusMonth, annualAwardsAvailableAt, finalizedAwards, monthlyFormation, monthlySelectionMinimumMatches);
   const seasonSnapshot = parseJson(seasonAwardRow?.snapshot, null);
+  const careerHighlights = { ...monthlyHighlights, mvpRules: seasonMvpRules as typeof seasonMvpRules | null };
   if (Array.isArray(seasonSnapshot?.annualMvp)) {
     careerHighlights.annualMvp = seasonSnapshot.annualMvp.filter((entry: any) => visiblePlayerIds.has(String(entry?.player?.id || "")));
     careerHighlights.annualMvpAvailable = true;
     careerHighlights.annualMvpAvailableAt = String(seasonAwardRow?.ended_at || seasonAwardRow?.finalized_at || annualAwardsAvailableAt).slice(0, 10);
+    careerHighlights.mvpRules = seasonSnapshot.mvpRules ?? null;
+  } else if (careerHighlights.annualMvpAvailable) {
+    const seasonStartedAt = String(careerRow?.season_started_at || "").slice(0, 10);
+    const activeSeasonYear = selectedYear === Number(today.slice(0, 4)) && (!seasonStartedAt || seasonStartedAt <= today);
+    const mvp = await loadSeasonMvp({
+      seasonNumber: activeSeasonYear ? Number(careerRow?.season_number || 1) : undefined,
+      startedAt: activeSeasonYear ? seasonStartedAt || null : yearFrom,
+      endedAt: activeSeasonYear ? today : yearTo,
+    });
+    careerHighlights.annualMvp = mvp.months.length ? mvp.podium : [];
   }
   // Rankings remain public; the match-by-match history follows the Partidas access policy.
   const versus = { ...statistics.versus, totalMatches: statistics.versus.matches.length,

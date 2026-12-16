@@ -3,9 +3,12 @@
 import { careerConfigFromRow, monthlyTeamFormation } from "./career";
 import { audit, db, ensureDb } from "./database";
 import { logEvent } from "./logger";
-import { buildAnnualMvpFromAwards, buildMonthAward, type MonthlyCareerAward, type StatisticsMatch, type StatisticsPlayer } from "./public-statistics";
+import { buildMonthAward, type MonthlyCareerAward, type StatisticsMatch, type StatisticsPlayer } from "./public-statistics";
 import { isLastRegularMatchOfMonth } from "./career-award-calendar";
 import { getSeasonRatingReview } from "./season-rating";
+import { buildSeasonMvp } from "./season-mvp";
+import { loadAdvancedStatisticsData } from "./statistics-data";
+import { calculateAdvancedStatistics } from "./statistics-engine";
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -82,17 +85,37 @@ export async function finalizeSeasonAwards(params: { seasonNumber: number; start
   await ensureDb();
   const existing: any = await db().prepare(`SELECT snapshot,finalized_at FROM career_season_awards WHERE season_number=?`).bind(params.seasonNumber).first();
   if (existing) return { snapshot: parseJson(existing.snapshot, {}), finalizedAt: existing.finalized_at, created: false };
-  const startMonth = String(params.startedAt || "0000-01").slice(0, 7), endMonth = params.endedAt.slice(0, 7);
-  const rows = await db().prepare(`SELECT snapshot FROM monthly_career_awards WHERE month>=? AND month<=? ORDER BY month`).bind(startMonth, endMonth).all();
-  const awards = (rows.results as any[]).flatMap(row => { const award = parseJson(row.snapshot, null) as MonthlyCareerAward | null; return award?.month ? [award] : []; });
-  if (!awards.length) throw statusError("A temporada ainda não possui meses consolidados.", 409);
-  const snapshot = { seasonNumber: params.seasonNumber, startedAt: params.startedAt || null, endedAt: params.endedAt, months: awards.map(award => award.month), annualMvp: buildAnnualMvpFromAwards(awards) };
+  const mvp = await loadSeasonMvp(params);
+  if (!mvp.months.length) throw statusError("A temporada ainda não possui meses consolidados.", 409);
+  const snapshot = { seasonNumber: params.seasonNumber, startedAt: params.startedAt || null, endedAt: params.endedAt, months: mvp.months, annualMvp: mvp.podium, mvpRules: mvp.rules, mvpReferences: mvp.references };
   const finalizedAt = new Date().toISOString();
-  await db().prepare(`INSERT INTO career_season_awards (season_number,year,started_at,ended_at,snapshot,finalized_by_administrator_id,finalized_at) VALUES (?,?,?,?,?,?,?)`)
+  const inserted = await db().prepare(`INSERT INTO career_season_awards (season_number,year,started_at,ended_at,snapshot,finalized_by_administrator_id,finalized_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(season_number) DO NOTHING`)
     .bind(params.seasonNumber, Number(params.endedAt.slice(0, 4)), params.startedAt || null, params.endedAt, JSON.stringify(snapshot), params.administratorId, finalizedAt).run();
+  if (!inserted.meta?.changes) {
+    const stored = await db().prepare(`SELECT snapshot,finalized_at FROM career_season_awards WHERE season_number=?`).bind(params.seasonNumber).first<{ snapshot: string; finalized_at: string }>();
+    if (!stored) throw statusError("Não foi possível preservar a premiação da temporada.", 500);
+    return { snapshot: parseJson(stored.snapshot, {}), finalizedAt: stored.finalized_at, created: false };
+  }
   await audit(params.administratorId, "CAREER_SEASON_AWARDS_FINALIZED", "career_season_award", String(params.seasonNumber), { seasonNumber: params.seasonNumber, months: snapshot.months, mvpCount: snapshot.annualMvp.length });
   logEvent("info", "career_season_awards_finalized", { seasonNumber: params.seasonNumber, months: snapshot.months.length });
   return { snapshot, finalizedAt, created: true };
+}
+
+export async function loadSeasonMvp({ seasonNumber, startedAt, endedAt }: { seasonNumber?: number; startedAt?: string | null; endedAt: string }) {
+  const from = startedAt?.slice(0, 10) || "0000-01-01";
+  const [rows, { players, matches }] = await Promise.all([
+    db().prepare(`SELECT snapshot FROM monthly_career_awards WHERE month>=? AND month<=? ORDER BY month`)
+      .bind(from.slice(0, 7), endedAt.slice(0, 7)).all<{ snapshot: string }>(),
+    loadAdvancedStatisticsData(from, endedAt),
+  ]);
+  const seasonMatches = matches.filter(match => seasonNumber == null || match.seasonNumber === seasonNumber);
+  const playedMonths = new Set(seasonMatches.map(match => match.date.slice(0, 7)));
+  const awards = rows.results.flatMap(row => {
+    const award = parseJson(row.snapshot, null) as MonthlyCareerAward | null;
+    return award && playedMonths.has(award.month) ? [award] : [];
+  });
+  const statistics = calculateAdvancedStatistics(players, seasonMatches, { from, to: endedAt, recentWindow: 5, minimumGames: 1 });
+  return { ...buildSeasonMvp(awards, statistics.players, statistics.coverage.matches), months: awards.map(award => award.month) };
 }
 
 async function loadMonthData(month: string) {

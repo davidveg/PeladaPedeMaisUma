@@ -7,10 +7,11 @@ import test from "node:test";
 import { createSelfhostBindings } from "../server/selfhost-runtime.mjs";
 
 registerHooks({ resolve(specifier, context, nextResolve) { try { return nextResolve(specifier, context); } catch (error) { if (specifier.startsWith(".") && !/\.[a-z]+$/i.test(specifier)) return nextResolve(`${specifier}.ts`, context); throw error; } } });
-const [{ setRuntimeBindings }, database, seasonRating] = await Promise.all([
+const [{ setRuntimeBindings }, database, seasonRating, careerAwards] = await Promise.all([
   import("../lib/runtime-bindings.ts"),
   import("../lib/database.ts"),
   import("../lib/season-rating.ts"),
+  import("../lib/career-awards.ts"),
 ]);
 const { calculateSeasonRatingEntries, createSeasonRatingReview, applySeasonRatingReview } = seasonRating;
 const { db, ensureDb } = database;
@@ -67,6 +68,19 @@ test("preserva a prévia, aplica o livro-razão e inicia a temporada seguinte", 
       await db().prepare(`INSERT INTO career_matches (id,separation_id,blue_score,yellow_score,winner_team,voting_token,status,closes_at,closed_at,created_by_administrator_id,config_snapshot,participation_snapshot,team_momentum_applied,votes_momentum_applied,created_at,updated_at) VALUES (?,?,?,?,?,?,'CLOSED',?,?,?,?,?,1,1,?,?)`)
         .bind(matchId, separationId, 3, 1, "BLUE", `rating-token-${index}`, now, now, "admin", JSON.stringify({ seasonNumber: 1, trackContributions: false }), JSON.stringify(snapshot), now, now).run();
     }
+    for (const month of ["01", "02", "03", "04", "05"]) {
+      await careerAwards.finalizeMonthlyCareerAward(`2026-${month}`, "MANUAL_SEASON", "admin", now);
+    }
+    const awardParams = { seasonNumber: 1, startedAt: "2026-01-01", endedAt: "2026-06-30", administratorId: "admin" };
+    const previewMvp = await careerAwards.loadSeasonMvp(awardParams);
+    const seasonAward = await careerAwards.finalizeSeasonAwards(awardParams);
+    assert.equal(seasonAward.created, true);
+    assert.equal(seasonAward.snapshot.mvpReferences.participation, 5);
+    assert.ok(previewMvp.podium.length);
+    assert.deepEqual(seasonAward.snapshot.annualMvp, previewMvp.podium);
+    const reloadedAward = await careerAwards.finalizeSeasonAwards(awardParams);
+    assert.equal(reloadedAward.created, false);
+    assert.deepEqual(reloadedAward.snapshot, seasonAward.snapshot);
     let review = await createSeasonRatingReview({ seasonNumber: 1, startedAt: "2026-01-01", endedAt: "2026-06-30", administratorId: "admin" });
     assert.equal(review.status, "PROPOSED");
     assert.equal(review.players.length, 4);

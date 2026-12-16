@@ -18,6 +18,7 @@ export function MonthlyHonors({ highlights, onSelectStanding }: { highlights: Ge
   const [selectedMonth, setSelectedMonth] = useState("");
   const availableMonth = highlights.history.some(entry => entry.month === selectedMonth) ? selectedMonth : "";
   const award = closedAward(highlights, availableMonth);
+  const weights = highlights.mvpRules?.weights;
   return <>
     <Panel title="Jogador e seleção do mês" note="Destaques pelo momentum de resultados e votações. Somente mensalistas e goleiros elegíveis; convidados não participam.">
       <Select label="Histórico de premiações" value={availableMonth} options={[
@@ -35,7 +36,12 @@ export function MonthlyHonors({ highlights, onSelectStanding }: { highlights: Ge
         <Note>{highlights.focusMonthClosed ? "Não houve partidas suficientes para registrar os destaques." : "Os resultados aparecerão após o fechamento do mês, o encerramento da última votação ou a antecipação feita por um administrador."}</Note>
       </View>}
     </Panel>
-    <Panel title={`MVPs de ${highlights.year}`} note="O pódio considera aparições na seleção mensal. Jogador do mês e momentum acumulado desempatam a classificação.">
+    <Panel title={`MVPs de ${highlights.year}`} note={weights ? "Como a nota é calculada" : "Critérios da época em ordem de classificação. Seleções mensais, prêmios de Jogador do Mês e momentum acumulado nas seleções."}>
+      {weights && <>
+        <Note>{`${weights.selections}% Seleções do Mês · ${weights.playerOfMonthAwards}% Prêmios de Jogador do Mês · ${weights.momentum}% Momentum nas seleções · ${weights.ipi}% IPI da temporada · ${weights.participation}% Participação`}</Note>
+        <Note>Os três primeiros critérios usam o maior total da temporada como referência. Momentum negativo vale zero nesse critério. O IPI vai de 0 a 100 e a participação é a proporção de jogos disputados entre as partidas com resultado confirmado.</Note>
+        <Note>Com a nota igual em duas casas decimais, prevalece quem disputou mais jogos, seguido por mais Seleções do Mês, mais prêmios de Jogador do Mês e ordem alfabética.</Note>
+      </>}
       {!highlights.annualMvpAvailable ? <View style={{ gap: 10 }}>
         <Ionicons name="lock-closed-outline" size={26} color={appearance === "dark" ? palette.green : "#174D3A"}/>
         <Text style={s.text}>Premiação ainda em disputa</Text>
@@ -43,6 +49,7 @@ export function MonthlyHonors({ highlights, onSelectStanding }: { highlights: Ge
       </View> : highlights.annualMvp.length ? [...highlights.annualMvp].sort((a, b) => a.place - b.place).map(entry => <View key={entry.player.id} style={[styles.medal, { borderColor: entry.place === 1 ? "#C99A20" : entry.place === 2 ? "#98A8AF" : "#AC7045" }]}>
         <Text style={s.label}>{entry.place}º · {entry.medal}</Text>
         <Person player={entry.player} detail={`${entry.selections} seleções · ${entry.playerOfMonthAwards}× jogador do mês`}/>
+        {entry.score != null && <Note>{entry.score.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} pontos de 100 · {entry.games} jogos</Note>}
         <Note>{signed(entry.momentum)} momentum acumulado</Note>
       </View>) : <Note>Não houve meses encerrados suficientes para formar o pódio.</Note>}
     </Panel>

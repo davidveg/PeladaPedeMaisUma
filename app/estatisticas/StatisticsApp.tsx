@@ -7,6 +7,7 @@ import { PlayerPhoto } from "../components/PlayerPhoto";
 import { PlayerPhotoSelect } from "../components/PlayerPhotoSelect";
 import { WhatsAppIcon } from "../components/WhatsAppIcon";
 import { buildWhatsAppShareUrl } from "../../lib/career-sharing";
+import type { seasonMvpRules } from "../../lib/season-mvp";
 import { renderRecapPng, shareRecapFile } from "../recap-image-client";
 
 type Player = { id: string; displayName: string; photoUrl?: string | null; type?: string | null; primaryPosition?: string | null };
@@ -22,7 +23,7 @@ type Payload = {
   attendance: { player: Player; presences: number; rate: number }[];
   coverage: { matches: number; matchesWithContributions: number };
   streaks: { winning: { length: number; players: Player[] }; unbeaten: { length: number; players: Player[] } };
-  careerHighlights: { year: number; focusMonth: string; focusMonthClosed: boolean; focus: MonthlyAward | null; history: MonthlyAward[]; annualMvp: { player: Player; selections: number; playerOfMonthAwards: number; momentum: number; place: number; medal: string }[]; annualMvpAvailable: boolean; annualMvpAvailableAt: string };
+  careerHighlights: { year: number; focusMonth: string; focusMonthClosed: boolean; focus: MonthlyAward | null; history: MonthlyAward[]; annualMvp: { player: Player; selections: number; playerOfMonthAwards: number; momentum: number; place: number; medal: string; score?: number; games?: number; ipi?: number | null }[]; annualMvpAvailable: boolean; annualMvpAvailableAt: string; mvpRules?: typeof seasonMvpRules | null };
   versus: { playerA: Player | null; playerB: Player | null; winsA: number; winsB: number; draws: number; matches: VersusMatch[]; totalMatches?: number; matchDetailsRestricted?: boolean };
 };
 
@@ -95,6 +96,7 @@ export default function StatisticsApp() {
 }
 
 function CareerHighlights({streaks,highlights}:{streaks:Payload["streaks"];highlights:Payload["careerHighlights"]}) {
+  const weights = highlights.mvpRules?.weights;
   return <>
     <section className="statistics-record-grid">
       <StreakRecord title="Maior sequência de vitórias" record={streaks.winning} suffix="vitórias seguidas" icon="🔥"/>
@@ -103,8 +105,29 @@ function CareerHighlights({streaks,highlights}:{streaks:Payload["streaks"];highl
     <section className="statistics-section monthly-honors"><div className="statistics-title"><div><small>DESTAQUES MENSAIS</small><h2>Jogador e seleção do mês</h2><p>Classificação pelo momentum bruto de resultados e das votações. Somente mensalistas e goleiros são elegíveis.</p></div></div>
       {highlights.focus?<><div className="month-award-head"><span>{monthLabel(highlights.focus.month)}</span><small>{highlights.focus.matchCount} {highlights.focus.matchCount===1?"partida considerada":"partidas consideradas"} · resultado mensal fechado</small></div><div className="monthly-highlight-layout"><PlayerOfMonth standing={highlights.focus.playerOfMonth}/><MonthlySelection award={highlights.focus}/></div></>:<div className="monthly-awards-pending"><span>{highlights.focusMonthClosed?"○":"⌛"}</span><div><b>{highlights.focusMonthClosed?"Sem premiação neste mês":"Premiação mensal em apuração"}</b><p>{highlights.focusMonthClosed?`Não houve partidas suficientes em ${monthLabel(highlights.focusMonth)} para registrar os destaques.`:`Jogador e Seleção de ${monthLabel(highlights.focusMonth)} serão publicados e preservados quando o mês terminar, a última votação for encerrada ou um administrador antecipar o fechamento.`}</p></div></div>}
     </section>
-    <section className="statistics-section annual-awards"><div className="statistics-title"><div><small>TEMPORADA {highlights.year}</small><h2>MVPs do ano</h2><p>O pódio considera aparições nas seleções mensais de mensalistas e goleiros. Jogador do mês e momentum acumulado são os critérios de desempate.</p></div></div>
-      {!highlights.annualMvpAvailable?<div className="annual-awards-locked"><span>🔒</span><div><b>Premiação ainda em disputa</b><p>Bola de Ouro, Bola de Prata e Bola de Bronze serão reveladas em {dateLabel(highlights.annualMvpAvailableAt)}, no encerramento configurado da temporada.</p></div></div>:highlights.annualMvp.length?<div className="mvp-podium">{[...highlights.annualMvp].reverse().map(entry=><article className={`place-${entry.place}`} key={entry.player.id}><em>{entry.medal}</em><PlayerPhoto photoUrl={entry.player.photoUrl} name={entry.player.displayName}/><b>{entry.player.displayName}</b><strong>{entry.selections}</strong><small>{entry.selections===1?"seleção mensal":"seleções mensais"} · {entry.playerOfMonthAwards}× jogador do mês</small></article>)}</div>:<div className="empty">Não houve meses encerrados suficientes para formar o pódio.</div>}
+    <section className="statistics-section annual-awards">
+      <div className="statistics-title"><div><small>TEMPORADA {highlights.year}</small><h2>MVPs da temporada</h2>
+        {!weights && <p>Critérios da época em ordem de classificação. Seleções mensais, prêmios de Jogador do Mês e momentum acumulado nas seleções.</p>}
+      </div></div>
+      {weights && <div className="mvp-rules">
+        <h3>Como a nota é calculada</h3>
+        <ul>
+          <li><b>{weights.selections}%</b> Seleções do Mês</li>
+          <li><b>{weights.playerOfMonthAwards}%</b> Prêmios de Jogador do Mês</li>
+          <li><b>{weights.momentum}%</b> Momentum nas seleções</li>
+          <li><b>{weights.ipi}%</b> IPI da temporada</li>
+          <li><b>{weights.participation}%</b> Participação</li>
+        </ul>
+        <p>Os três primeiros critérios usam o maior total da temporada como referência. Momentum negativo vale zero nesse critério. O IPI vai de 0 a 100 e a participação é a proporção de jogos disputados entre as partidas com resultado confirmado.</p>
+        <p>Com a nota igual em duas casas decimais, <strong>prevalece quem disputou mais jogos</strong>. Se o empate persistir, valem mais Seleções do Mês, mais prêmios de Jogador do Mês e ordem alfabética, nessa ordem.</p>
+      </div>}
+      {!highlights.annualMvpAvailable ? <div className="annual-awards-locked"><span>🔒</span><div><b>Premiação ainda em disputa</b><p>Bola de Ouro, Bola de Prata e Bola de Bronze serão reveladas em {dateLabel(highlights.annualMvpAvailableAt)}, no encerramento configurado da temporada.</p></div></div> : highlights.annualMvp.length ? <div className="mvp-podium">
+        {[...highlights.annualMvp].reverse().map(entry => <article className={`place-${entry.place}`} key={entry.player.id}>
+          <em>{entry.medal}</em><PlayerPhoto photoUrl={entry.player.photoUrl} name={entry.player.displayName}/><b>{entry.player.displayName}</b>
+          {entry.score != null ? <><strong>{entry.score.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><small>pontos de 100 · {entry.games} jogos</small></> : <strong>{entry.selections}</strong>}
+          <small>{entry.selections} {entry.selections===1?"seleção mensal":"seleções mensais"} · {entry.playerOfMonthAwards}× jogador do mês</small>
+        </article>)}
+      </div> : <div className="empty">Não houve meses encerrados suficientes para formar o pódio.</div>}
       {highlights.history.length>0&&<div className="monthly-history"><h3>Histórico dos meses encerrados</h3>{highlights.history.map(award=><details key={award.month}><summary><span>{monthLabel(award.month)}</span><b>{award.playerOfMonth?.player.displayName||"Sem destaque"}</b><small>{award.selection.length}/{monthlySelectionSize(award)} na seleção</small></summary><div><p><strong>Jogador do mês:</strong> {award.playerOfMonth?.player.displayName||"—"}</p><p><strong>Seleção:</strong> {award.selection.map(member=>`${member.player.displayName} (${member.role})`).join(", ")||"—"}</p></div></details>)}</div>}
     </section>
   </>;
