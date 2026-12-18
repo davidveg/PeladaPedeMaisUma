@@ -67,6 +67,7 @@ const statements = [
   `CREATE INDEX IF NOT EXISTS monthly_career_awards_year_idx ON monthly_career_awards(year,month)`,
   `CREATE TABLE IF NOT EXISTS career_season_awards (season_number INTEGER PRIMARY KEY, year INTEGER NOT NULL, started_at TEXT, ended_at TEXT NOT NULL, snapshot TEXT NOT NULL, finalized_by_administrator_id TEXT NOT NULL, finalized_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS career_season_awards_year_idx ON career_season_awards(year,season_number)`,
+  `CREATE TABLE IF NOT EXISTS career_mvp_reveals (season_number INTEGER PRIMARY KEY, revealed_from_place INTEGER NOT NULL DEFAULT 4 CHECK (revealed_from_place BETWEEN 1 AND 4))`,
   `CREATE TABLE IF NOT EXISTS hall_of_fame_honors (id TEXT PRIMARY KEY, player_id TEXT NOT NULL, title TEXT NOT NULL, reason TEXT NOT NULL, season_number INTEGER NOT NULL, created_by_administrator_id TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS hall_of_fame_honors_player_idx ON hall_of_fame_honors(player_id,season_number)`,
   `CREATE TABLE IF NOT EXISTS career_season_rating_reviews (season_number INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'PROPOSED' CHECK(status IN ('PROPOSED','APPLIED')), formula_version INTEGER NOT NULL, snapshot TEXT NOT NULL, created_by_administrator_id TEXT NOT NULL, created_at TEXT NOT NULL, applied_by_administrator_id TEXT, applied_at TEXT)`,

@@ -9,6 +9,7 @@ import { getSeasonRatingReview } from "./season-rating";
 import { buildSeasonMvp } from "./season-mvp";
 import { loadAdvancedStatisticsData } from "./statistics-data";
 import { calculateAdvancedStatistics } from "./statistics-engine";
+import { getMvpRevealControl } from "./career-mvp-reveal";
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -78,6 +79,7 @@ export async function getCareerAwardControl(referenceDate = new Date().toISOStri
     season: { number: seasonNumber, startedAt: config?.season_started_at || null, nextResetAt: config?.next_season_reset_at || null },
     ratingReview: await getSeasonRatingReview(seasonNumber),
     lastSeasonClosure: lastSeason ? { seasonNumber: Number(lastSeason.season_number), startedAt: lastSeason.started_at, endedAt: lastSeason.ended_at, finalizedAt: lastSeason.finalized_at } : null,
+    mvpReveals: await getMvpRevealControl(),
   };
 }
 

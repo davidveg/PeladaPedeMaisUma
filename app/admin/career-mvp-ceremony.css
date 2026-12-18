@@ -1,0 +1,252 @@
+.career-mvp-ceremony-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.career-mvp-ceremony-row p {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.career-mvp-ceremony-season {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.mvp-stage {
+  --mvp-background: var(--management-background);
+  --mvp-surface: var(--management-surface);
+  --mvp-text: var(--management-text);
+  --mvp-muted: var(--management-muted);
+  --mvp-border: var(--management-line);
+  --mvp-accent: var(--management-button);
+  --mvp-accent-text: var(--management-button-text, var(--management-button-contrast));
+  --mvp-control: var(--control-surface, var(--mvp-surface));
+  --mvp-control-text: var(--control-text, var(--mvp-text));
+  --mvp-control-border: var(--control-line, var(--mvp-border));
+  color-scheme: inherit;
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: clamp(22px, 5vh, 52px) clamp(16px, 4vw, 48px);
+  border: 0;
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--mvp-accent) 8%, transparent), transparent 65%),
+    var(--mvp-background);
+  color: var(--mvp-text);
+  overscroll-behavior: contain;
+}
+
+.mvp-stage::backdrop { background: var(--management-background); }
+
+.mvp-stage-shell {
+  display: grid;
+  align-content: start;
+  gap: clamp(20px, 4vh, 36px);
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.mvp-stage-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+}
+
+.mvp-stage-heading p {
+  margin: 0 0 6px;
+  color: var(--mvp-muted);
+  font-weight: 650;
+}
+
+.mvp-stage-heading h2 {
+  margin: 0;
+  color: inherit;
+  font: 700 clamp(32px, 5vw, 58px)/1.08 Georgia, serif;
+}
+
+.mvp-stage-deck {
+  display: grid;
+  align-items: start;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: clamp(12px, 2vw, 24px);
+}
+
+.mvp-stage-card {
+  --mvp-medal-ink: color-mix(in srgb, var(--mvp-medal) 35%, var(--mvp-text));
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  justify-items: center;
+  gap: clamp(12px, 2.3vh, 20px);
+  min-width: 0;
+  min-height: clamp(225px, 42vh, 340px);
+  padding: clamp(16px, 2.2vw, 32px);
+  border: 1px solid var(--mvp-border);
+  border-radius: 22px;
+  background: var(--mvp-surface);
+  color: var(--mvp-text);
+  text-align: center;
+  font: inherit;
+}
+
+.mvp-stage-place-3 { --mvp-medal: #f0b793; }
+.mvp-stage-place-2 { --mvp-medal: #d7e5ee; }
+.mvp-stage-place-1 { --mvp-medal: #f4d477; }
+
+.mvp-stage-medal {
+  display: grid;
+  gap: 3px;
+  color: var(--mvp-medal-ink);
+  font-size: clamp(12px, 1.45vw, 17px);
+  font-weight: 750;
+}
+
+.mvp-stage-medal span { font-size: 1.15em; }
+.mvp-stage-medal small { color: var(--mvp-muted); font-size: .8em; }
+
+.mvp-stage-mystery {
+  display: grid;
+  place-items: center;
+  width: clamp(56px, 9vw, 104px);
+  aspect-ratio: 1;
+  border: 1px dashed var(--mvp-muted);
+  border-radius: 50%;
+  color: var(--mvp-muted);
+  font: 600 clamp(30px, 6vw, 64px)/1 Georgia, serif;
+}
+
+.mvp-stage-card strong {
+  overflow-wrap: anywhere;
+  font-size: clamp(14px, 1.9vw, 22px);
+}
+
+.mvp-stage-locked strong { color: var(--mvp-muted); }
+
+.mvp-stage-next {
+  cursor: pointer;
+  border-color: var(--mvp-accent);
+  background: color-mix(in srgb, var(--mvp-accent) 9%, var(--mvp-surface));
+}
+
+.mvp-stage-next:not(:disabled):hover { background: color-mix(in srgb, var(--mvp-accent) 15%, var(--mvp-surface)); }
+.mvp-stage-next:disabled { cursor: wait; }
+.mvp-stage button:focus-visible { outline: 2px solid var(--management-accent-text, var(--mvp-text)); outline-offset: 3px; }
+
+.mvp-stage-winner {
+  border-color: var(--mvp-medal);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--mvp-medal) 10%, var(--mvp-surface)), var(--mvp-surface) 65%);
+}
+
+.mvp-stage-winner strong { font: 700 clamp(21px, 3vw, 38px)/1.12 Georgia, serif; }
+.mvp-stage-result { display: grid; gap: 6px; min-width: 0; }
+.mvp-stage-score {
+  color: var(--mvp-medal-ink);
+  font-size: clamp(12px, 1.9vw, 20px);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.mvp-stage-breakdown {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--mvp-border);
+  text-align: left;
+  font-size: clamp(11px, 1.25vw, 15px);
+}
+
+.mvp-stage-breakdown div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 8px;
+}
+
+.mvp-stage-breakdown dt { color: var(--mvp-muted); }
+.mvp-stage-breakdown dd {
+  margin: 0;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mvp-stage .mvp-stage-photo {
+  width: clamp(78px, 13vw, 152px);
+  height: clamp(78px, 13vw, 152px);
+  border: 2px solid var(--mvp-medal);
+  border-radius: 50%;
+}
+
+.mvp-stage-revealed { animation: mvp-card-reveal 850ms cubic-bezier(.2, .72, .3, 1) both; }
+
+@keyframes mvp-card-reveal {
+  0% { transform: perspective(850px) rotateY(-90deg) scale(.94); opacity: .1; }
+  60% { transform: perspective(850px) rotateY(8deg) scale(1.025); opacity: 1; }
+  100% { transform: perspective(850px) rotateY(0) scale(1); opacity: 1; }
+}
+
+.mvp-stage-footer {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  text-align: center;
+}
+
+.mvp-stage-footer p { margin: 0; color: var(--mvp-muted); }
+.mvp-stage-confirm { display: grid; gap: 10px; justify-items: center; }
+.mvp-stage-footer .mvp-stage-confirm p { color: var(--mvp-text); }
+.mvp-stage-confirm p { font-size: 19px; font-weight: 750; }
+.mvp-stage-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+.mvp-stage-button {
+  width: auto;
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 1px solid var(--mvp-control-border);
+  border-radius: 10px;
+  background: var(--mvp-control);
+  color: var(--mvp-control-text);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.mvp-stage-button:disabled { opacity: .7; cursor: default; }
+.mvp-stage-button:not(:disabled):hover { background: color-mix(in srgb, var(--mvp-control-text) 9%, var(--mvp-control)); }
+.mvp-stage-button.mvp-stage-confirm-button { background: var(--mvp-accent); border-color: var(--mvp-accent); color: var(--mvp-accent-text); }
+.mvp-stage-button.mvp-stage-confirm-button:not(:disabled):hover { background: color-mix(in srgb, var(--mvp-accent-text) 8%, var(--mvp-accent)); }
+.mvp-stage-footer .mvp-stage-error { color: var(--mvp-text); }
+.mvp-stage-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 660px) {
+  .mvp-stage-card { min-height: 182px; padding: 12px 8px; border-radius: 14px; }
+  .mvp-stage .mvp-stage-photo { width: 62px; height: 62px; }
+}
+
+@media (max-width: 480px) {
+  .mvp-stage-deck { grid-auto-flow: row; }
+  .mvp-stage-card { min-height: 154px; padding: 14px; }
+  .mvp-stage-heading .mvp-stage-actions { justify-content: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mvp-stage-revealed { animation: none; }
+}

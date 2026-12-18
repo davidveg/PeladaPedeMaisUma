@@ -12,6 +12,7 @@ import {
 } from "./player-engagement";
 import { buildSeasonPassport, seasonPassportPreview, type SeasonPassportDetails } from "./season-passport";
 import { buildHallOfFame, type HallPlayer } from "./hall-of-fame";
+import { publishedMvpEntries } from "./career-mvp-reveal";
 
 export async function loadPlayerEngagement(player: EngagementPlayer) {
   const history = await loadEngagementHistory();
@@ -104,7 +105,8 @@ async function loadEngagementHistory() {
       WHERE s.deleted_at IS NULL ORDER BY COALESCE(s.match_date,substr(c.created_at,1,10)),c.created_at`).all(),
     db().prepare(`SELECT career_match_id,scorer_player_id,assist_player_id,is_own_goal FROM career_match_contributions`).all(),
     db().prepare(`SELECT month,snapshot FROM monthly_career_awards ORDER BY month`).all(),
-    db().prepare(`SELECT season_number,ended_at,snapshot FROM career_season_awards ORDER BY season_number`).all(),
+    db().prepare(`SELECT a.season_number,a.ended_at,a.snapshot,r.revealed_from_place FROM career_season_awards a
+      LEFT JOIN career_mvp_reveals r ON r.season_number=a.season_number ORDER BY a.season_number`).all(),
     db().prepare(`SELECT season_number,season_started_at,next_season_reset_at FROM career_configuration WHERE id=1`).first<any>(),
     db().prepare(`SELECT site_name,team_blue_name,team_yellow_name FROM instance_configuration WHERE id=1`).first<any>(),
   ]);
@@ -122,7 +124,16 @@ async function loadEngagementHistory() {
     } satisfies EngagementMatch];
   });
   const monthlyAwards = (monthlyRows.results as any[]).flatMap(row => { const value = parseJson(row.snapshot, null); return value ? [{ ...value, month: String(value.month || row.month) } as MonthlyAwardSnapshot] : []; });
-  const seasonAwards = (seasonRows.results as any[]).flatMap(row => { const value = parseJson(row.snapshot, null); return value ? [{ ...value, seasonNumber: Number(value.seasonNumber || row.season_number), endedAt: String(value.endedAt || row.ended_at) } as SeasonAwardSnapshot] : []; });
+  const seasonAwards = (seasonRows.results as any[]).flatMap(row => {
+    const value = parseJson(row.snapshot, null) as SeasonAwardSnapshot | null;
+    if (!value) return [];
+    return [{
+      ...value,
+      seasonNumber: Number(value.seasonNumber || row.season_number),
+      endedAt: String(value.endedAt || row.ended_at),
+      annualMvp: publishedMvpEntries(value.annualMvp || [], row.revealed_from_place),
+    }];
+  });
   return {
     matches, monthlyAwards, seasonAwards,
     currentSeasonNumber: Number(careerConfig?.season_number || 1),

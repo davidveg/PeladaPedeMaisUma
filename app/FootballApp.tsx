@@ -504,8 +504,25 @@ function CareerMatchCard({item,isAdmin,section="all",enabled,trackContributions,
   const applyPostBonus=async()=>{if(!onApplyAttendanceBonus)return;setBusy(true);setError('');try{await onApplyAttendanceBonus(career.id,postBonusReason);setPostBonusReason('')}catch(error:any){setError(error.message)}finally{setBusy(false)}};
   const removePostBonus=async()=>{if(!onRemoveAttendanceBonus||!confirm('Remover o bônus especial desta partida? O Momentum concedido será estornado de todos os participantes efetivos.'))return;setBusy(true);setError('');try{await onRemoveAttendanceBonus(career.id)}catch(error:any){setError(error.message)}finally{setBusy(false)}};
   const winner=career.winnerTeam==='BLUE'?`Time ${blueName}`:career.winnerTeam==='YELLOW'?`Time ${yellowName}`:'Empate',rules=career.config?{...career.config,__attendanceBonus:career.attendanceBonus,__attendanceBonusEnabled:Boolean(careerConfig?.attendanceBonusEnabled),__attendanceBonusValue:Number(careerConfig?.attendanceBonusDefaultValue??.1),__canApplyAttendanceBonus:Boolean(isAdmin&&item.canCorrectConfirmedTeams&&onApplyAttendanceBonus),__canRemoveAttendanceBonus:Boolean(isAdmin&&item.canCorrectConfirmedTeams&&onRemoveAttendanceBonus),__postBonusReason:postBonusReason,__setPostBonusReason:setPostBonusReason,__applyPostBonus:applyPostBonus,__removePostBonus:removePostBonus,__bonusBusy:busy}:career.config;
-  return <section className="career-match-card confirmed"><div className="career-score">{isAdmin&&<button className="ghost career-edit-result" onClick={beginEdit}>Editar resultado</button>}<small>PLACAR CONFIRMADO</small><strong><span className="blue">{blueName} <b>{career.blueScore}</b></span><i>×</i><span className="yellow"><b>{career.yellowScore}</b> {yellowName}</span></strong><em>{winner}</em>{rules&&<p className="career-rules">Regras do Momentum registradas nesta partida</p>}</div><ParticipationSummary blueLineup={bluePlayers} yellowLineup={yellowPlayers} participation={career.participation}/>{rules&&<CareerRulesSnapshot rules={rules}/>} {career.contributions?.length > 0 && <CareerContributions contributions={career.contributions}
-    onSave={isAdmin && onReorderGoals ? (previousOrder, goalIds) => onReorderGoals(career.id, previousOrder, goalIds) : undefined}/>}{section!=="result"&&<><div className="career-voting-share"><div><small>{career.status==='OPEN'?'VOTAÇÃO ABERTA':'VOTAÇÃO ENCERRADA'}</small><h3>Destaques da partida</h3><p>{career.status==='OPEN'?`Votos aceitos até ${new Date(career.closesAt).toLocaleString('pt-BR')}.`:'Resultado final consolidado; os votos não podem mais ser alterados.'}</p>{career.status==='OPEN'&&<div className="career-link-actions"><button className="ghost" onClick={copy}>Copiar link</button><button className="primary whatsapp-button" onClick={whatsapp}><WhatsAppIcon/>Compartilhar no WhatsApp</button></div>}</div>{career.status==='OPEN'&&qr&&<a href={votingUrl} target="_blank" rel="noreferrer"><img src={qr} alt="QR Code para votação da partida"/><span>Abrir votação</span></a>}</div>{career.status==='CLOSED'&&<CareerPublicResults config={career.config} results={career.results} players={[...(career.participation?.blue||item.snapshot.blue),...(career.participation?.yellow||item.snapshot.yellow)]} onShare={enabled?shareVotingResults:null}/>}</>}</section>
+  return <section className={`career-match-card confirmed${section === "result" ? " career-match-result" : ""}`}>
+    <div className="career-score">
+      <div className="career-score-status">
+        <small>Placar confirmado</small>
+        <strong>{winner}</strong>
+      </div>
+      <strong className="career-score-board">
+        <span className="blue"><span>{blueName}</span><b>{career.blueScore}</b></span>
+        <i>×</i>
+        <span className="yellow"><span>{yellowName}</span><b>{career.yellowScore}</b></span>
+      </strong>
+      {isAdmin && <button type="button" className="ghost career-edit-result" onClick={beginEdit}>Editar resultado</button>}
+    </div>
+    {career.contributions?.length > 0 && <CareerContributions contributions={career.contributions}
+      onSave={isAdmin && onReorderGoals ? (previousOrder, goalIds) => onReorderGoals(career.id, previousOrder, goalIds) : undefined}/>}
+    <ParticipationSummary blueLineup={bluePlayers} yellowLineup={yellowPlayers} participation={career.participation}/>
+    {rules && <CareerRulesSnapshot rules={rules}/>}
+    {section !== "result" && <><div className="career-voting-share"><div><small>{career.status==='OPEN'?'VOTAÇÃO ABERTA':'VOTAÇÃO ENCERRADA'}</small><h3>Destaques da partida</h3><p>{career.status==='OPEN'?`Votos aceitos até ${new Date(career.closesAt).toLocaleString('pt-BR')}.`:'Resultado final consolidado; os votos não podem mais ser alterados.'}</p>{career.status==='OPEN'&&<div className="career-link-actions"><button className="ghost" onClick={copy}>Copiar link</button><button className="primary whatsapp-button" onClick={whatsapp}><WhatsAppIcon/>Compartilhar no WhatsApp</button></div>}</div>{career.status==='OPEN'&&qr&&<a href={votingUrl} target="_blank" rel="noreferrer"><img src={qr} alt="QR Code para votação da partida"/><span>Abrir votação</span></a>}</div>{career.status==='CLOSED'&&<CareerPublicResults config={career.config} results={career.results} players={[...(career.participation?.blue||item.snapshot.blue),...(career.participation?.yellow||item.snapshot.yellow)]} onShare={enabled?shareVotingResults:null}/>}</>}
+  </section>;
 }
 function ContributionEditor({contributions,setContribution,onMove,onRemove,bluePlayers,yellowPlayers,description}:any){
   return <div className="contribution-editor"><div className="contribution-head"><b>Gols e assistências</b><small>{description}</small></div>{contributions.map((goal:any,index:number)=>{const teamPlayers=goal.team==='BLUE'?bluePlayers:yellowPlayers,opponentPlayers=goal.team==='BLUE'?yellowPlayers:bluePlayers,scorerPlayers=goal.ownGoal?opponentPlayers:teamPlayers,assistPlayers=teamPlayers.filter((player:Player)=>player.id!==goal.scorerPlayerId),teamNumber=contributions.slice(0,index+1).filter((item:any)=>item.team===goal.team).length;return <div className={`contribution-row ${goal.team.toLowerCase()} ${goal.ownGoal?'own-goal':''}`} key={`${goal.team}-${teamNumber}`}><div className="goal-editor-heading"><strong>{goal.team==='BLUE'?'🔵':'🟡'} Gol {teamNumber}{goal.ownGoal&&<em>GC</em>}</strong><GoalOrderButtons index={index} count={contributions.length}
@@ -581,12 +598,12 @@ function CareerContributions({ contributions, onSave }: {
     }
   }
 
-  return <div className="career-contribution-summary">
-    <header className="goal-order-heading">
+  return <div className="career-contribution-summary goal-order-summary">
+    <div className="goal-order-heading">
       <h4>Gols da partida</h4>
       {canReorder && !draft && <button className="ghost" type="button"
         onClick={() => setDraft({ previousOrder: contributions.map(goal => goal.id), goals: contributions })}>Reordenar gols</button>}
-    </header>
+    </div>
     <div>{goals.map((goal, index) => <div className="goal-order-entry" key={goal.id || index}>
       <span className={`goal-${goal.team.toLowerCase()} ${goal.ownGoal ? "own-goal" : ""}`}>
         <i>Time {goal.team === "BLUE" ? brand.teamBlueName : brand.teamYellowName}</i>
@@ -597,10 +614,10 @@ function CareerContributions({ contributions, onSave }: {
         setDraft(current => current && { ...current, goals: moveGoal(current.goals, index, direction) });
       }}/>}
     </div>)}</div>
-    {draft && <footer className="goal-order-heading">
+    {draft && <div className="goal-order-actions">
       <button className="ghost" type="button" disabled={busy} onClick={() => { setDraft(null); setError(""); }}>Cancelar</button>
       <button className="primary" type="button" disabled={busy || !changed} onClick={save}>{busy ? "Salvando…" : "Salvar ordem"}</button>
-    </footer>}
+    </div>}
     {error && <p className="career-error" role="alert">{error}</p>}
   </div>;
 }

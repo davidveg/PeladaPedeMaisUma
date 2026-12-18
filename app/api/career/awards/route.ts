@@ -2,6 +2,7 @@ import { finalizeMonthlyCareerAward, finalizeSeasonAwards, getCareerAwardControl
 import { finalizeCareerMatch, getCareerConfig } from "../../../../lib/career-service";
 import { adminRequired, db, ensureDb } from "../../../../lib/database";
 import { applySeasonRatingReview, createSeasonRatingReview } from "../../../../lib/season-rating";
+import { disableManualMvpReveal, enableManualMvpReveal, getMvpRevealControl, publishedMvpEntries, revealSeasonMvpPlace } from "../../../../lib/career-mvp-reveal";
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -15,9 +16,26 @@ export async function POST(request: Request) {
   if (!administrator) return Response.json({ error: "Não autorizado" }, { status: 401 });
   await ensureDb();
   const payload = await request.json().catch(() => ({})) as any, requestedAction = String(payload.action || ""), action = requestedAction === "FINALIZE_SEASON" ? "PREVIEW_SEASON" : requestedAction;
+  const mvpAction = ["ENABLE_MANUAL_MVP", "DISABLE_MANUAL_MVP", "REVEAL_MVP_PLACE"].includes(action);
   try {
-    if (payload.confirmation !== requestedAction || !["FINALIZE_MONTH", "FINALIZE_SEASON", "PREVIEW_SEASON", "APPLY_SEASON"].includes(requestedAction)) {
+    if (payload.confirmation !== requestedAction || (!mvpAction && !["FINALIZE_MONTH", "PREVIEW_SEASON", "APPLY_SEASON"].includes(action))) {
       throw statusError("A confirmação final do encerramento não foi recebida.", 400);
+    }
+    if (mvpAction) {
+      const { seasonNumber, place } = payload;
+      if (!Number.isSafeInteger(seasonNumber) || seasonNumber < 1) throw statusError("Selecione uma temporada válida.", 400);
+      if (action === "ENABLE_MANUAL_MVP") {
+        await enableManualMvpReveal(seasonNumber, administrator.id);
+        return Response.json({ ok: true, message: "Revelação manual do MVP ativada." });
+      }
+      if (action === "DISABLE_MANUAL_MVP") {
+        await disableManualMvpReveal(seasonNumber, administrator.id);
+        return Response.json({ ok: true, message: "Revelação manual desativada. O MVP seguirá a divulgação automática." });
+      }
+      if (![1, 2, 3].includes(place)) throw statusError("Selecione uma posição válida do pódio.", 400);
+      const entry = await revealSeasonMvpPlace(seasonNumber, place, administrator.id);
+      const [ceremony] = await getMvpRevealControl(seasonNumber);
+      return Response.json({ ok: true, ceremony, message: `${place}º lugar revelado: ${entry.player.displayName}.` }, { headers: { "cache-control": "no-store" } });
     }
     if (action === "FINALIZE_MONTH") {
       const month = String(payload.month || "");
@@ -38,7 +56,10 @@ export async function POST(request: Request) {
       for (const month of months) await finalizeMonthlyCareerAward(month, "MANUAL_SEASON", administrator.id);
       const seasonAwards = await finalizeSeasonAwards({ seasonNumber: config.seasonNumber, startedAt: config.seasonStartedAt || null, endedAt: today, administratorId: administrator.id });
       const ratingReview = await createSeasonRatingReview({ seasonNumber: config.seasonNumber, startedAt: config.seasonStartedAt || null, endedAt: today, administratorId: administrator.id });
-      return Response.json({ ok: true, seasonAwards: seasonAwards.snapshot, ratingReview, message: `Prévia da temporada ${config.seasonNumber} gerada. Revise os ajustes antes de iniciar a próxima temporada.` });
+      const reveal = await db().prepare(`SELECT revealed_from_place FROM career_mvp_reveals WHERE season_number=?`).bind(config.seasonNumber).first<{ revealed_from_place: number }>();
+      const snapshot = seasonAwards.snapshot;
+      const visibleAwards = reveal ? { ...snapshot, annualMvp: publishedMvpEntries(snapshot.annualMvp || [], reveal.revealed_from_place) } : snapshot;
+      return Response.json({ ok: true, seasonAwards: visibleAwards, ratingReview, message: `Prévia da temporada ${config.seasonNumber} gerada. Revise os ajustes antes de iniciar a próxima temporada.` });
     }
     if (action === "APPLY_SEASON") {
       const config = await getCareerConfig();

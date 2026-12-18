@@ -316,6 +316,11 @@ export const careerSeasonAwards = sqliteTable("career_season_awards", {
   snapshot: text("snapshot").notNull(), finalizedByAdministratorId: text("finalized_by_administrator_id").notNull(), finalizedAt: text("finalized_at").notNull(),
 }, table => [index("career_season_awards_year_idx").on(table.year, table.seasonNumber)]);
 
+export const careerMvpReveals = sqliteTable("career_mvp_reveals", {
+  seasonNumber: integer("season_number").primaryKey(),
+  revealedFromPlace: integer("revealed_from_place").notNull().default(4),
+}, table => [check("career_mvp_revealed_place_range", sql`${table.revealedFromPlace} between 1 and 4`)]);
+
 export const careerSeasonRatingReviews = sqliteTable("career_season_rating_reviews", {
   seasonNumber: integer("season_number").primaryKey(), status: text("status").notNull().default("PROPOSED"),
   formulaVersion: integer("formula_version").notNull(), snapshot: text("snapshot").notNull(),

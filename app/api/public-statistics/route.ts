@@ -3,6 +3,7 @@ import { buildMonthlyCareerHighlights, buildPublicStatistics, type MonthlyCareer
 import { loadSeasonMvp, tryFinalizeCurrentMonthFromHistory } from "../../../lib/career-awards";
 import { finalizeIfExpired } from "../../../lib/career-service";
 import { seasonMvpRules } from "../../../lib/season-mvp";
+import { publishedMvpEntries, seasonMvpRevealPending } from "../../../lib/career-mvp-reveal";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -80,9 +81,12 @@ export async function GET(request: Request) {
     await db().prepare(`INSERT OR IGNORE INTO monthly_career_awards (month,year,snapshot,finalized_at) VALUES (?,?,?,?)`)
       .bind(award.month, selectedYear, JSON.stringify(award), finalizedAt).run();
   }
-  const [finalizedRows,seasonAwardRow] = await Promise.all([
+  const [finalizedRows, seasonAwardRow, manualSeasons] = await Promise.all([
     db().prepare(`SELECT snapshot FROM monthly_career_awards WHERE year=? ORDER BY month DESC`).bind(selectedYear).all(),
-    db().prepare(`SELECT snapshot,ended_at,finalized_at FROM career_season_awards WHERE year=? ORDER BY season_number DESC LIMIT 1`).bind(selectedYear).first<any>(),
+    db().prepare(`SELECT a.season_number,a.snapshot,a.ended_at,a.finalized_at,r.revealed_from_place
+      FROM career_season_awards a LEFT JOIN career_mvp_reveals r ON r.season_number=a.season_number
+      WHERE a.year=? ORDER BY a.season_number DESC LIMIT 1`).bind(selectedYear).first<any>(),
+    db().prepare(`SELECT season_number FROM career_mvp_reveals`).all<{ season_number: number }>(),
   ]);
   const visiblePlayerIds = new Set(players.map(player => player.id));
   const finalizedAwards = (finalizedRows.results as Record<string, unknown>[]).flatMap(row => {
@@ -91,10 +95,22 @@ export async function GET(request: Request) {
   });
   const monthlyHighlights = buildMonthlyCareerHighlights(players, yearMatches, selectedYear, today, focusMonth, annualAwardsAvailableAt, finalizedAwards, monthlyFormation, monthlySelectionMinimumMatches);
   const seasonSnapshot = parseJson(seasonAwardRow?.snapshot, null);
-  const careerHighlights = { ...monthlyHighlights, mvpRules: seasonMvpRules as typeof seasonMvpRules | null };
-  if (Array.isArray(seasonSnapshot?.annualMvp)) {
-    careerHighlights.annualMvp = seasonSnapshot.annualMvp.filter((entry: any) => visiblePlayerIds.has(String(entry?.player?.id || "")));
-    careerHighlights.annualMvpAvailable = true;
+  const careerHighlights = { ...monthlyHighlights, annualMvpAwaitingReveal: false, mvpRules: seasonMvpRules as typeof seasonMvpRules | null };
+  const manualSeasonNumbers = new Set(manualSeasons.results.map(row => row.season_number));
+  const manualSeasonWithoutSnapshot = yearMatches.some(match => {
+    const seasonNumber = Number(match.config?.seasonNumber ?? 1);
+    return seasonNumber > (seasonAwardRow?.season_number ?? 0) && manualSeasonNumbers.has(seasonNumber);
+  });
+  if (manualSeasonWithoutSnapshot) {
+    careerHighlights.annualMvp = [];
+    careerHighlights.annualMvpAvailable = false;
+    careerHighlights.annualMvpAwaitingReveal = true;
+  } else if (Array.isArray(seasonSnapshot?.annualMvp)) {
+    const { revealed_from_place: revealedFromPlace } = seasonAwardRow;
+    const published = publishedMvpEntries<typeof careerHighlights.annualMvp[number]>(seasonSnapshot.annualMvp, revealedFromPlace);
+    careerHighlights.annualMvp = published.filter(entry => visiblePlayerIds.has(String(entry?.player?.id || "")));
+    careerHighlights.annualMvpAwaitingReveal = seasonMvpRevealPending(seasonSnapshot.annualMvp, revealedFromPlace);
+    careerHighlights.annualMvpAvailable = !careerHighlights.annualMvpAwaitingReveal || careerHighlights.annualMvp.length > 0;
     careerHighlights.annualMvpAvailableAt = String(seasonAwardRow?.ended_at || seasonAwardRow?.finalized_at || annualAwardsAvailableAt).slice(0, 10);
     careerHighlights.mvpRules = seasonSnapshot.mvpRules ?? null;
   } else if (careerHighlights.annualMvpAvailable) {

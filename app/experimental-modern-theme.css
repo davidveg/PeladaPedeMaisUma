@@ -4714,64 +4714,143 @@ body:has(:is(.member-page, .app-shell, .finance-page, .statistics-page, .advance
   color: color-mix(in srgb, var(--control-text, #f2f5f3) 54%, transparent);
 }
 
-/* Confirmed-goal ordering belongs to the management surface as well. Reset the
-   generic page header/footer rules here so this inline editor follows the
-   palette configured in Identidade e agenda in both color schemes. */
-.app-shell .career-contribution-summary {
+.career-contribution-summary.goal-order-summary {
   border-color: var(--management-line, #34433b);
   color: var(--management-text, #f2f5f3);
 }
 
-.app-shell .career-contribution-summary > header.goal-order-heading,
-.app-shell .career-contribution-summary > footer.goal-order-heading {
-  position: static;
-  z-index: auto;
+.career-match-card.confirmed > .career-score {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--control-line);
+  border-radius: 14px;
+  background: var(--control-surface);
+  color: var(--control-text);
+  text-align: center;
+}
+
+.career-score-status {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.career-score-status small {
+  color: var(--control-text);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.career-score-status strong {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.career-score-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(6px, 1.25vw, 14px);
   width: 100%;
-  max-width: none;
-  height: auto;
-  min-height: 58px;
-  margin-inline: 0;
-  padding: 11px 14px;
+  max-width: 380px;
+}
+
+.career-score-board > span {
+  display: grid;
+  align-self: stretch;
+  align-content: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-top: 2px solid var(--team-accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--team-accent) 14%, var(--control-surface));
+  overflow-wrap: anywhere;
+}
+
+.career-score-board > .blue { --team-accent: var(--blue); }
+.career-score-board > .yellow { --team-accent: var(--yellow); }
+.career-score-board b { font: 800 clamp(28px, 4vw, 40px)/1 Georgia, serif; }
+.career-score-board i { font-style: normal; }
+
+.career-match-card.confirmed.career-match-result {
+  container: match-result / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: none;
+  gap: 16px;
+}
+
+.career-match-card.confirmed.career-match-result > .career-score,
+.career-match-card.confirmed.career-match-result > .goal-order-summary {
+  grid-area: auto;
+}
+
+.career-match-card.confirmed.career-match-result > .goal-order-summary {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@container match-result (min-width: 650px) {
+  .career-match-card.confirmed.career-match-result > .career-score {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .career-match-result .career-score-status {
+    justify-self: start;
+    text-align: left;
+  }
+
+  .career-match-result .career-edit-result { justify-self: end; }
+}
+
+.career-contribution-summary.goal-order-summary > :is(.goal-order-heading, .goal-order-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--control-line, #415148);
   border-radius: 12px;
   background: var(--control-surface, #202b26);
   color: var(--control-text, #f2f5f3);
-  box-shadow: none;
-  backdrop-filter: none;
 }
 
-.app-shell .career-contribution-summary > header.goal-order-heading {
+.goal-order-summary > .goal-order-heading {
+  justify-content: space-between;
   margin-bottom: 8px;
 }
 
-.app-shell .career-contribution-summary > footer.goal-order-heading {
+.goal-order-summary > .goal-order-actions {
   justify-content: flex-end;
   margin-top: 12px;
-  border-top: 1px solid var(--control-line, #415148);
 }
 
-.app-shell .career-contribution-summary .goal-order-heading h4 {
-  color: var(--control-text, #f2f5f3);
+.goal-order-summary .goal-order-heading h4 {
+  margin: 0;
+  color: inherit;
 }
 
-.app-shell .career-contribution-summary :is(.goal-blue, .goal-blue.own-goal) {
+.career-contribution-summary.goal-order-summary :is(.goal-blue, .goal-blue.own-goal) {
   border-color: var(--blue, #1768e5);
   background: color-mix(in srgb, var(--control-surface, #202b26) 86%, var(--blue, #1768e5) 14%);
   color: var(--control-text, #f2f5f3);
 }
 
-.app-shell .career-contribution-summary :is(.goal-yellow, .goal-yellow.own-goal) {
+.career-contribution-summary.goal-order-summary :is(.goal-yellow, .goal-yellow.own-goal) {
   border-color: var(--yellow, #f4bf20);
   background: color-mix(in srgb, var(--control-surface, #202b26) 86%, var(--yellow, #f4bf20) 14%);
   color: var(--control-text, #f2f5f3);
 }
 
-.app-shell .career-contribution-summary span > :is(i, small),
-.app-shell .career-contribution-summary span > small > em {
+.career-contribution-summary.goal-order-summary span > :is(i, small),
+.career-contribution-summary.goal-order-summary span > small > em {
   color: color-mix(in srgb, var(--control-text, #f2f5f3) 68%, transparent);
 }
 
-.app-shell .career-contribution-summary .goal-order-entry > .goal-order-buttons {
+.goal-order-summary .goal-order-entry > .goal-order-buttons {
   padding: 3px;
   border: 1px solid var(--control-line, #415148);
   border-radius: 12px;

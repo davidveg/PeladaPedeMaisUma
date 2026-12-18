@@ -7,11 +7,14 @@ import test from "node:test";
 import { createSelfhostBindings } from "../server/selfhost-runtime.mjs";
 
 registerHooks({ resolve(specifier, context, nextResolve) { try { return nextResolve(specifier, context); } catch (error) { if (specifier.startsWith(".") && !/\.[a-z]+$/i.test(specifier)) return nextResolve(`${specifier}.ts`, context); throw error; } } });
-const [{ setRuntimeBindings }, database, seasonRating, careerAwards] = await Promise.all([
+const [{ setRuntimeBindings }, database, seasonRating, careerAwards, awardsRoute, statisticsRoute, hallRoute] = await Promise.all([
   import("../lib/runtime-bindings.ts"),
   import("../lib/database.ts"),
   import("../lib/season-rating.ts"),
   import("../lib/career-awards.ts"),
+  import("../app/api/career/awards/route.ts"),
+  import("../app/api/public-statistics/route.ts"),
+  import("../app/api/hall-of-fame/route.ts"),
 ]);
 const { calculateSeasonRatingEntries, createSeasonRatingReview, applySeasonRatingReview } = seasonRating;
 const { db, ensureDb } = database;
@@ -49,7 +52,7 @@ test("respeita os limites por temporada e acumulado da carreira", () => {
   assert.equal(careerLimit.reason, "CAREER_CAP");
 });
 
-test("preserva a prévia, aplica o livro-razão e inicia a temporada seguinte", async () => {
+test("fecha a temporada e mantém o pódio em sigilo até a revelação manual", async t => {
   const directory = await mkdtemp(join(tmpdir(), "ppm-season-rating-"));
   const bindings = await createSelfhostBindings(directory);
   setRuntimeBindings(bindings);
@@ -59,8 +62,37 @@ test("preserva a prévia, aplica o livro-razão e inicia a temporada seguinte", 
     assert.equal(rows.length, 4);
     const participant = row => ({ id: row.id, displayName: row.display_name, primaryPosition: row.primary_position });
     const snapshot = { blue: rows.slice(0, 2).map(participant), yellow: rows.slice(2).map(participant) };
-    const now = "2026-06-30T12:00:00.000Z";
+    const now = "2026-12-31T12:00:00.000Z";
+    t.mock.timers.enable({ apis: ["Date"], now: new Date(now) });
     await db().prepare(`UPDATE career_configuration SET season_number=1,season_started_at='2026-01-01T00:00:00.000Z',next_season_reset_at='2027-01-01T00:00:00.000Z' WHERE id=1`).run();
+    await db().prepare(`INSERT INTO administrators (id,email,password_hash,active,must_change_password,created_at,updated_at) VALUES ('admin','ceremony@example.com','test',1,0,?,?)`).bind(now, now).run();
+    await db().prepare(`INSERT INTO sessions (id,administrator_id,expires_at,created_at) VALUES ('ceremony-session','admin','2027-02-01T00:00:00.000Z',?)`).bind(now).run();
+    const headers = { cookie: "ppm_session=ceremony-session" };
+    function awardAction(action, extra = {}, signedIn = true) {
+      return awardsRoute.POST(new Request("https://pelada.example/api/career/awards", {
+        method: "POST", headers: signedIn ? headers : {},
+        body: JSON.stringify({ action, confirmation: action, seasonNumber: 1, ...extra }),
+      }));
+    }
+    async function highlights() {
+      const response = await statisticsRoute.GET(new Request("https://pelada.example/api/public-statistics?from=2026-01-01&to=2026-12-31", { headers }));
+      assert.equal(response.status, 200);
+      return (await response.json()).careerHighlights;
+    }
+    async function hallPlaces() {
+      const response = await hallRoute.GET();
+      const hall = await response.json();
+      return hall.classes.flatMap(item => item.members.map(member => member.place));
+    }
+    assert.equal((await awardAction("ENABLE_MANUAL_MVP")).status, 200);
+    const pendingControl = await awardsRoute.GET(new Request("https://pelada.example/api/career/awards", { headers }));
+    assert.equal((await pendingControl.json()).awards.mvpReveals[0].canDisable, true);
+    assert.equal((await awardAction("DISABLE_MANUAL_MVP", {}, false)).status, 401);
+    assert.equal((await awardAction("DISABLE_MANUAL_MVP")).status, 200);
+    assert.equal(await db().prepare(`SELECT 1 FROM career_mvp_reveals WHERE season_number=1`).first(), null);
+    assert.equal((await awardAction("DISABLE_MANUAL_MVP")).status, 200);
+    assert.equal(await db().prepare(`SELECT COUNT(*) total FROM audit_logs WHERE action='CAREER_MVP_REVEAL_DISABLED'`).first("total"), 1);
+    assert.equal((await awardAction("ENABLE_MANUAL_MVP")).status, 200);
     for (let index = 0; index < 5; index++) {
       const separationId = `rating-separation-${index}`, matchId = `rating-match-${index}`, date = `2026-0${index + 1}-15`;
       await db().prepare(`INSERT INTO team_separations (id,match_title,match_date,original_text,snapshot,manually_adjusted,balance_score,balance_classification,confirmed_at,created_at,updated_at) VALUES (?,?,?,?,?,0,?,'Equilibrado',?,?,?)`)
@@ -71,17 +103,25 @@ test("preserva a prévia, aplica o livro-razão e inicia a temporada seguinte", 
     for (const month of ["01", "02", "03", "04", "05"]) {
       await careerAwards.finalizeMonthlyCareerAward(`2026-${month}`, "MANUAL_SEASON", "admin", now);
     }
-    const awardParams = { seasonNumber: 1, startedAt: "2026-01-01", endedAt: "2026-06-30", administratorId: "admin" };
+    const beforeClosing = await highlights();
+    assert.equal(beforeClosing.annualMvpAwaitingReveal, true);
+    assert.deepEqual(beforeClosing.annualMvp, [], "a data final não antecipa a divulgação");
+    const awardParams = { seasonNumber: 1, startedAt: "2026-01-01", endedAt: "2026-12-31", administratorId: "admin" };
     const previewMvp = await careerAwards.loadSeasonMvp(awardParams);
     const seasonAward = await careerAwards.finalizeSeasonAwards(awardParams);
     assert.equal(seasonAward.created, true);
     assert.equal(seasonAward.snapshot.mvpReferences.participation, 5);
-    assert.ok(previewMvp.podium.length);
+    assert.equal(previewMvp.podium.length, 3);
     assert.deepEqual(seasonAward.snapshot.annualMvp, previewMvp.podium);
     const reloadedAward = await careerAwards.finalizeSeasonAwards(awardParams);
     assert.equal(reloadedAward.created, false);
     assert.deepEqual(reloadedAward.snapshot, seasonAward.snapshot);
-    let review = await createSeasonRatingReview({ seasonNumber: 1, startedAt: "2026-01-01", endedAt: "2026-06-30", administratorId: "admin" });
+    assert.equal((await awardAction("REVEAL_MVP_PLACE", { place: 3 })).status, 409);
+    assert.equal((await awardAction("DISABLE_MANUAL_MVP")).status, 409);
+    const preview = await awardAction("PREVIEW_SEASON");
+    assert.equal(preview.status, 200);
+    let { ratingReview: review, seasonAwards: visibleAwards } = await preview.json();
+    assert.deepEqual(visibleAwards.annualMvp, []);
     assert.equal(review.status, "PROPOSED");
     assert.equal(review.players.length, 4);
     assert.ok(review.players.some(player => player.proposedDelta !== 0));
@@ -91,14 +131,49 @@ test("preserva a prévia, aplica o livro-razão e inicia a temporada seguinte", 
       applySeasonRatingReview({ seasonNumber: 1, administratorId: "admin", now: new Date(now) }),
       /Recalcule a prévia/,
     );
-    review = await createSeasonRatingReview({ seasonNumber: 1, startedAt: "2026-01-01", endedAt: "2026-06-30", administratorId: "admin" });
+    review = await createSeasonRatingReview(awardParams);
     assert.equal(review.status, "PROPOSED");
-    const applied = await applySeasonRatingReview({ seasonNumber: 1, administratorId: "admin", now: new Date(now) });
+    t.mock.timers.setTime(new Date("2027-01-10T12:00:00.000Z").getTime());
+    const applied = await applySeasonRatingReview({ seasonNumber: 1, administratorId: "admin", now: new Date() });
     assert.equal(applied.status, "APPLIED");
     assert.equal(applied.nextSeasonNumber, 2);
     assert.equal(Number(await db().prepare(`SELECT COUNT(*) total FROM player_season_rating_adjustments WHERE season_number=1`).first("total")), 4);
     assert.equal(Number(await db().prepare(`SELECT season_number FROM career_configuration WHERE id=1`).first("season_number")), 2);
     assert.equal(await db().prepare(`SELECT status FROM career_season_rating_reviews WHERE season_number=1`).first("status"), "APPLIED");
+
+    assert.deepEqual((await highlights()).annualMvp, []);
+    assert.deepEqual(await hallPlaces(), []);
+    assert.equal((await awardAction("REVEAL_MVP_PLACE", { place: 3 }, false)).status, 401);
+    assert.equal((await awardAction("REVEAL_MVP_PLACE", { place: 1 })).status, 409);
+    const control = await awardsRoute.GET(new Request("https://pelada.example/api/career/awards", { headers }));
+    assert.deepEqual((await control.json()).awards.mvpReveals, [
+      { seasonNumber: 1, year: 2026, nextPlace: 3, canReveal: true, canDisable: false, places: [3, 2, 1], revealed: [] },
+    ]);
+    for (const place of [3, 2, 1]) {
+      const response = await awardAction("REVEAL_MVP_PLACE", { place });
+      assert.equal(response.status, 200);
+      const { ceremony } = await response.json();
+      assert.deepEqual(ceremony.places, [3, 2, 1]);
+      assert.equal(ceremony.nextPlace, place === 1 ? null : place - 1);
+      assert.deepEqual(ceremony.revealed.map(({ breakdown, ...entry }) => entry), previewMvp.podium
+        .filter(entry => entry.place >= place).reverse()
+        .map(({ place, medal, player, score }) => ({ place, medal, name: player.displayName, photoUrl: player.photoUrl ?? null, score })));
+      for (const { score, breakdown } of ceremony.revealed) {
+        assert.deepEqual(breakdown.maximum, previewMvp.rules.weights);
+        assert.equal(Object.values(breakdown.earned).reduce((sum, value) => sum + Math.round(value * 100), 0), Math.round(score * 100));
+      }
+      const visible = await highlights();
+      assert.deepEqual(visible.annualMvp, previewMvp.podium.filter(entry => entry.place >= place));
+      assert.deepEqual(await hallPlaces(), visible.annualMvp.map(entry => entry.place));
+      assert.equal(visible.annualMvpAwaitingReveal, place > 1);
+    }
+    assert.equal((await awardAction("REVEAL_MVP_PLACE", { place: 3 })).status, 200);
+    assert.equal(await db().prepare(`SELECT COUNT(*) total FROM audit_logs WHERE action='CAREER_MVP_PLACE_REVEALED'`).first("total"), 3);
+    const legacySnapshot = { ...seasonAward.snapshot, annualMvp: seasonAward.snapshot.annualMvp.map(({ criterionPoints, ...entry }) => entry) };
+    await db().prepare(`UPDATE career_season_awards SET snapshot=? WHERE season_number=1`).bind(JSON.stringify(legacySnapshot)).run();
+    const legacyCeremony = (await (await awardAction("REVEAL_MVP_PLACE", { place: 1 })).json()).ceremony;
+    assert.equal(legacyCeremony.revealed.length, 3);
+    assert.ok(legacyCeremony.revealed.every(entry => entry.breakdown));
   } finally {
     bindings.DB.close();
     await rm(directory, { recursive: true, force: true });

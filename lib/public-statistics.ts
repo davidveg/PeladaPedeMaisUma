@@ -13,7 +13,7 @@ export type StatisticsMatch = {
   winnerTeam: "BLUE" | "YELLOW" | "DRAW";
   blueIds: string[];
   yellowIds: string[];
-  config?: { winnerBonus?: number; loserPenalty?: number } | null;
+  config?: { seasonNumber?: number; winnerBonus?: number; loserPenalty?: number } | null;
   results?: { matchSelection?: StatisticsVoteResult[]; motm?: StatisticsVoteResult[]; dotm?: StatisticsVoteResult[]; partner?: StatisticsVoteResult[]; fairPlay?: StatisticsVoteResult[]; defense?: StatisticsVoteResult[] } | null;
   attendanceBonusValue?: number | null;
 };

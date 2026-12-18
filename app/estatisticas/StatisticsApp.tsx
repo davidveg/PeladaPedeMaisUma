@@ -23,7 +23,7 @@ type Payload = {
   attendance: { player: Player; presences: number; rate: number }[];
   coverage: { matches: number; matchesWithContributions: number };
   streaks: { winning: { length: number; players: Player[] }; unbeaten: { length: number; players: Player[] } };
-  careerHighlights: { year: number; focusMonth: string; focusMonthClosed: boolean; focus: MonthlyAward | null; history: MonthlyAward[]; annualMvp: { player: Player; selections: number; playerOfMonthAwards: number; momentum: number; place: number; medal: string; score?: number; games?: number; ipi?: number | null }[]; annualMvpAvailable: boolean; annualMvpAvailableAt: string; mvpRules?: typeof seasonMvpRules | null };
+  careerHighlights: { year: number; focusMonth: string; focusMonthClosed: boolean; focus: MonthlyAward | null; history: MonthlyAward[]; annualMvp: { player: Player; selections: number; playerOfMonthAwards: number; momentum: number; place: number; medal: string; score?: number; games?: number; ipi?: number | null }[]; annualMvpAvailable: boolean; annualMvpAvailableAt: string; annualMvpAwaitingReveal?: boolean; mvpRules?: typeof seasonMvpRules | null };
   versus: { playerA: Player | null; playerB: Player | null; winsA: number; winsB: number; draws: number; matches: VersusMatch[]; totalMatches?: number; matchDetailsRestricted?: boolean };
 };
 
@@ -121,7 +121,8 @@ function CareerHighlights({streaks,highlights}:{streaks:Payload["streaks"];highl
         <p>Os três primeiros critérios usam o maior total da temporada como referência. Momentum negativo vale zero nesse critério. O IPI vai de 0 a 100 e a participação é a proporção de jogos disputados entre as partidas com resultado confirmado.</p>
         <p>Com a nota igual em duas casas decimais, <strong>prevalece quem disputou mais jogos</strong>. Se o empate persistir, valem mais Seleções do Mês, mais prêmios de Jogador do Mês e ordem alfabética, nessa ordem.</p>
       </div>}
-      {!highlights.annualMvpAvailable ? <div className="annual-awards-locked"><span>🔒</span><div><b>Premiação ainda em disputa</b><p>Bola de Ouro, Bola de Prata e Bola de Bronze serão reveladas em {dateLabel(highlights.annualMvpAvailableAt)}, no encerramento configurado da temporada.</p></div></div> : highlights.annualMvp.length ? <div className="mvp-podium">
+      {highlights.annualMvpAwaitingReveal && <div className="annual-awards-locked"><span>🔒</span><div><b>Revelação na cerimônia</b><p>As posições serão publicadas uma a uma, do 3º ao 1º lugar.</p></div></div>}
+      {!highlights.annualMvpAvailable ? !highlights.annualMvpAwaitingReveal && <div className="annual-awards-locked"><span>🔒</span><div><b>Premiação ainda em disputa</b><p>Bola de Ouro, Bola de Prata e Bola de Bronze serão reveladas em {dateLabel(highlights.annualMvpAvailableAt)}, no encerramento configurado da temporada.</p></div></div> : highlights.annualMvp.length ? <div className="mvp-podium">
         {[...highlights.annualMvp].reverse().map(entry => <article className={`place-${entry.place}`} key={entry.player.id}>
           <em>{entry.medal}</em><PlayerPhoto photoUrl={entry.player.photoUrl} name={entry.player.displayName}/><b>{entry.player.displayName}</b>
           {entry.score != null ? <><strong>{entry.score.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><small>pontos de 100 · {entry.games} jogos</small></> : <strong>{entry.selections}</strong>}
