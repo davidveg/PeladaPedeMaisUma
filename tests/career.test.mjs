@@ -28,8 +28,23 @@ test("calcula o mês corrente da temporada pela data de início",()=>{
  assert.deepEqual({currentMonth:firstMonth.currentMonth,totalMonths:firstMonth.totalMonths},{currentMonth:1,totalMonths:12});
  assert.ok(Math.abs(firstMonth.percentage-100/12)<1e-12);
  assert.equal(careerSeasonProgress(season,new Date("2026-08-14T03:00:00.000Z")).currentMonth,7);
- assert.equal(careerSeasonProgress(season,new Date("2026-08-15T03:00:00.000Z")).currentMonth,8);
- assert.deepEqual(careerSeasonProgress(season,new Date("2027-01-15T03:00:00.000Z")),{currentMonth:12,totalMonths:12,percentage:100});
+ assert.equal(careerSeasonProgress(season,new Date("2026-08-15T03:00:00.000Z")).currentMonth,7);
+ assert.equal(careerSeasonProgress(season,new Date("2026-09-01T03:00:00.000Z")).currentMonth,8);
+ assert.deepEqual(careerSeasonProgress(season,new Date("2027-01-15T03:00:00.000Z")),{seasonYear:2026,currentMonth:12,totalMonths:12,percentage:100});
+ const decemberSeason={durationMonths:6,startedAt:"2026-12-22T13:24:29.429Z",nextResetAt:"2027-06-22T13:24:29.429Z"};
+ assert.equal(careerSeasonProgress(decemberSeason,new Date("2026-12-22T15:00:00.000Z")).currentMonth,1);
+ assert.equal(careerSeasonProgress(decemberSeason,new Date("2026-12-22T15:00:00.000Z")).seasonYear,2027);
+ assert.equal(careerSeasonProgress(decemberSeason,new Date("2027-01-01T12:00:00.000Z")).currentMonth,1);
+ assert.equal(careerSeasonProgress(decemberSeason,new Date("2027-01-22T13:24:29.429Z")).currentMonth,1);
+ assert.equal(careerSeasonProgress(decemberSeason,new Date("2027-02-01T02:59:59.999Z")).currentMonth,1);
+ assert.deepEqual(careerSeasonProgress(decemberSeason,new Date("2027-02-01T03:00:00.000Z")),{seasonYear:2027,currentMonth:2,totalMonths:6,percentage:200/6});
+ assert.equal(careerSeasonProgress(decemberSeason,new Date("2027-03-01T03:00:00.000Z")).currentMonth,3);
+});
+test("temporada iniciada no dia primeiro avança na próxima virada local",()=>{
+ const season={durationMonths:12,startedAt:"2027-01-01T12:00:00.000Z",nextResetAt:"2028-01-01T12:00:00.000Z"};
+ const now=new Date("2027-02-01T03:00:00.000Z");
+ assert.equal(careerSeasonProgress(season,now,"America/Sao_Paulo").currentMonth,2);
+ assert.equal(careerSeasonProgress(season,now,"America/Manaus").currentMonth,1);
 });
 test("valida os limites crescentes dos níveis de card",()=>{assert.equal(validateCareerConfig({...defaultCareerConfig,cardBronzeMax:2.4,cardSilverMax:3.9,cardGoldMax:4.5}),true);assert.equal(validateCareerConfig({...defaultCareerConfig,cardBronzeMax:4,cardSilverMax:3.9}),false);assert.equal(validateCareerConfig({...defaultCareerConfig,cardGoldMax:5}),false);assert.equal(validateCareerConfig({...defaultCareerConfig,cardSilverMax:3.95}),false)});
 test("impede auto voto, repetição entre categorias e não participantes",()=>{

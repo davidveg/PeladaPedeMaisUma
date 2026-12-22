@@ -63,9 +63,8 @@ export default function StatisticsApp() {
   const choosePeriod = (value: "month" | "year") => { setPeriod(value); setClosedMonth(""); setDates(range(value)); };
   const chooseClosedMonth = (value: string) => {
     setClosedMonth(value);
-    if (!value) return;
-    setPeriod("closed");
-    setDates(closedMonthRange(value));
+    setPeriod(value ? "closed" : "custom");
+    if (value) setDates(closedMonthRange(value));
   };
   const changeDate = (key: "from" | "to", value: string) => {
     setPeriod("custom"); setClosedMonth(""); setDates(current => ({ ...current, [key]: value }));

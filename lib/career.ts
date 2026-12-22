@@ -90,20 +90,29 @@ export function addSeasonMonths(value: Date | string, months: number) {
 export function careerSeasonProgress(
   season: Pick<PublicCareerSeason, "durationMonths" | "startedAt" | "nextResetAt">,
   now = new Date(),
+  timeZone = "America/Sao_Paulo",
 ) {
   const totalMonths = Math.min(120, Math.max(1, Math.trunc(Number(season.durationMonths) || 12)));
   const startedAt = new Date(season.startedAt);
   const nextResetAt = new Date(season.nextResetAt);
   let currentMonth = 1;
+  let seasonYear: number | null = null;
 
-  if (Number.isFinite(startedAt.getTime()) && now.getTime() >= startedAt.getTime()) {
-    let elapsedMonths = (now.getUTCFullYear() - startedAt.getUTCFullYear()) * 12 + now.getUTCMonth() - startedAt.getUTCMonth();
-    if (addSeasonMonths(startedAt, elapsedMonths).getTime() > now.getTime()) elapsedMonths -= 1;
-    currentMonth = Math.min(totalMonths, Math.max(1, elapsedMonths + 1));
+  if (Number.isFinite(startedAt.getTime())) {
+    const formatter = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", timeZone });
+    const calendarDate = (date: Date) => {
+      const parts = Object.fromEntries(formatter.formatToParts(date).map(part => [part.type, Number(part.value)]));
+      return { monthIndex: parts.year * 12 + parts.month - 1, day: parts.day };
+    };
+    const start = calendarDate(startedAt);
+    // A abertura parcial e o primeiro mês completo contam juntos como mês 1.
+    const firstFullMonth = start.monthIndex + (start.day === 1 ? 0 : 1);
+    seasonYear = Math.floor(firstFullMonth / 12);
+    currentMonth = Math.min(totalMonths, Math.max(1, calendarDate(now).monthIndex - firstFullMonth + 1));
   }
   if (Number.isFinite(nextResetAt.getTime()) && now.getTime() >= nextResetAt.getTime()) currentMonth = totalMonths;
 
-  return { currentMonth, totalMonths, percentage: currentMonth * 100 / totalMonths };
+  return { seasonYear, currentMonth, totalMonths, percentage: currentMonth * 100 / totalMonths };
 }
 
 export function nextSeasonResetAt(previousReset: Date | string, durationMonths: number, now = new Date()) {

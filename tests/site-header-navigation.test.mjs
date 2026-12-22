@@ -180,7 +180,7 @@ test("menus público e administrativo compartilham o mesmo conjunto vetorial de 
   assert.match(theme, /\.site-nav-icon \.navigation-icon-svg,[\s\S]*\.admin-nav-icon \.navigation-icon-svg \{[\s\S]*width:\s*18px;[\s\S]*height:\s*18px;[\s\S]*stroke-width:\s*1\.8/);
 });
 
-test("menu lateral mostra o mês atual calculado e o andamento da temporada", async () => {
+test("menu lateral mostra o número e o progresso da temporada ativa", async () => {
   const [header, branding, publicConfig, theme] = await Promise.all([
     readFile(new URL("../app/components/SiteHeader.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/InstanceBranding.tsx", import.meta.url), "utf8"),
@@ -189,13 +189,13 @@ test("menu lateral mostra o mês atual calculado e o andamento da temporada", as
   ]);
 
   assert.doesNotMatch(header, /AMBIENTE DE VALIDAÇÃO|Layout experimental/);
-  assert.match(header, /new Date\(season\.startedAt\)\.getUTCFullYear\(\)/);
-  assert.match(header, /timeZone: config\.timezone \|\| "America\/Sao_Paulo"/);
-  assert.match(header, /<strong>\{calendarMonth\} de 12 meses<\/strong>/);
+  assert.match(header, /careerSeasonProgress\(season, now, config\.timezone/);
+  assert.match(header, /<small>TEMPORADA \{season\.seasonNumber\}.*\(\$\{seasonProgress\.seasonYear\}\)/);
+  assert.match(header, /<strong>Mês \{seasonProgress\.currentMonth\} de \{seasonProgress\.totalMonths\}<\/strong>/);
   assert.match(header, /role="progressbar"/);
-  assert.match(header, /aria-valuemax=\{12\}/);
-  assert.match(header, /aria-valuenow=\{calendarMonth\}/);
-  assert.match(header, /width: `\$\{calendarMonth \/ 12 \* 100\}%`/);
+  assert.match(header, /aria-valuemax=\{seasonProgress\.totalMonths\}/);
+  assert.match(header, /aria-valuenow=\{seasonProgress\.currentMonth\}/);
+  assert.match(header, /width: `\$\{seasonProgress\.percentage\}%`/);
   assert.match(theme, /\.site-season-progress \{[\s\S]*height:\s*5px/);
   assert.match(theme, /\.site-season-progress > span \{[\s\S]*var\(--public-sidebar-highlight/);
   assert.match(theme, /\.site-season-card strong \{[\s\S]*color:\s*var\(--public-sidebar-contrast/);

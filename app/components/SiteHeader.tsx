@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { careerSeasonProgress } from "../../lib/career";
 import { BrandIdentity, useInstanceBranding } from "../InstanceBranding";
 import { NotificationBell } from "./NotificationBell";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
@@ -69,11 +70,17 @@ export function SiteHeader({
     const name = viewerEmail.split("@")[0].split(/[._-]+/).filter(Boolean);
     return (name.length > 1 ? `${name[0][0]}${name.at(-1)?.[0] || ""}` : name[0]?.slice(0, 2) || "P+").toUpperCase();
   }, [viewerEmail]);
-  const seasonYear = season ? new Date(season.startedAt).getUTCFullYear() : Number.NaN;
-  const calendarMonth = useMemo(() => {
-    const value = Number(new Intl.DateTimeFormat("en-US", { month: "numeric", timeZone: config.timezone || "America/Sao_Paulo" }).format(new Date()));
-    return Number.isFinite(value) && value >= 1 && value <= 12 ? value : new Date().getMonth() + 1;
-  }, [config.timezone]);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const updateClock = () => setNow(new Date());
+    const timer = window.setInterval(updateClock, 60_000);
+    window.addEventListener("focus", updateClock);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", updateClock);
+    };
+  }, []);
+  const seasonProgress = season ? careerSeasonProgress(season, now, config.timezone || "America/Sao_Paulo") : null;
   const navigationIcons: Partial<Record<SiteSection, NavigationIconName>> = { overview: "dashboard", matches: "calendar", players: "players", statistics: "statistics", hall: "career", finance: "finance", account: "account", admin: "settings" };
   const link = (section: SiteSection, href: string, label: string) => (
     <a ref={currentSection === section ? activeLink : undefined} className={currentSection === section ? "active" : undefined} aria-current={currentSection === section ? "page" : undefined} href={href} onClick={(event) => navigateWithDocument(event, href)}>
@@ -99,11 +106,11 @@ export function SiteHeader({
           {link("account", "/conta", "Minha conta")}
           {link("admin", "/admin", "Painel Administrativo")}
         </nav>
-        {season && <div className="site-season-card">
-          <small>TEMPORADA {Number.isFinite(seasonYear) ? seasonYear : season.seasonNumber}</small>
-          <strong>{calendarMonth} de 12 meses</strong>
-          <div className="site-season-progress" role="progressbar" aria-label={`Andamento do ano: mês ${calendarMonth} de 12`} aria-valuemin={1} aria-valuemax={12} aria-valuenow={calendarMonth}>
-            <span style={{ width: `${calendarMonth / 12 * 100}%` }}/>
+        {season && seasonProgress && <div className="site-season-card">
+          <small>TEMPORADA {season.seasonNumber}{seasonProgress.seasonYear && ` (${seasonProgress.seasonYear})`}</small>
+          <strong>Mês {seasonProgress.currentMonth} de {seasonProgress.totalMonths}</strong>
+          <div className="site-season-progress" role="progressbar" aria-label="Andamento da temporada" aria-valuemin={0} aria-valuemax={seasonProgress.totalMonths} aria-valuenow={seasonProgress.currentMonth} aria-valuetext={`Mês ${seasonProgress.currentMonth} de ${seasonProgress.totalMonths}`}>
+            <span style={{ width: `${seasonProgress.percentage}%` }}/>
           </div>
         </div>}
       </aside>
