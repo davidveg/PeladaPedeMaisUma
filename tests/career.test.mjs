@@ -40,6 +40,23 @@ test("calcula o mês corrente da temporada pela data de início",()=>{
  assert.deepEqual(careerSeasonProgress(decemberSeason,new Date("2027-02-01T03:00:00.000Z")),{seasonYear:2027,currentMonth:2,totalMonths:6,percentage:200/6});
  assert.equal(careerSeasonProgress(decemberSeason,new Date("2027-03-01T03:00:00.000Z")).currentMonth,3);
 });
+test("temporada anual cadastrada em agosto com virada em janeiro mostra dezembro como mês 12", () => {
+  const season = { durationMonths: 12, startedAt: "2026-08-03T19:17:48Z", nextResetAt: "2027-01-01T03:00:00Z" };
+  assert.equal(careerSeasonProgress(season, new Date("2026-12-01T02:59:59Z")).currentMonth, 11);
+  assert.deepEqual(careerSeasonProgress(season, new Date("2026-12-01T03:00:00Z")), {
+    seasonYear: 2026, currentMonth: 12, totalMonths: 12, percentage: 100,
+  });
+});
+
+test("temporada anual antecipada em dezembro mantém janeiro como primeiro mês", () => {
+  const season = { durationMonths: 12, startedAt: "2026-12-22T13:24:29Z", nextResetAt: "2027-12-22T13:24:29Z" };
+  const opening = careerSeasonProgress(season, new Date("2026-12-23T12:00:00Z"));
+  assert.equal(opening.seasonYear, 2027);
+  assert.equal(opening.currentMonth, 1);
+  assert.equal(careerSeasonProgress(season, new Date("2027-02-01T02:59:59Z")).currentMonth, 1);
+  assert.equal(careerSeasonProgress(season, new Date("2027-02-01T03:00:00Z")).currentMonth, 2);
+});
+
 test("temporada iniciada no dia primeiro avança na próxima virada local",()=>{
  const season={durationMonths:12,startedAt:"2027-01-01T12:00:00.000Z",nextResetAt:"2028-01-01T12:00:00.000Z"};
  const now=new Date("2027-02-01T03:00:00.000Z");

@@ -105,10 +105,13 @@ export function careerSeasonProgress(
       return { monthIndex: parts.year * 12 + parts.month - 1, day: parts.day };
     };
     const start = calendarDate(startedAt);
-    // A abertura parcial e o primeiro mês completo contam juntos como mês 1.
-    const firstFullMonth = start.monthIndex + (start.day === 1 ? 0 : 1);
-    seasonYear = Math.floor(firstFullMonth / 12);
-    currentMonth = Math.min(totalMonths, Math.max(1, calendarDate(now).monthIndex - firstFullMonth + 1));
+    // A temporada inicial pode ser cadastrada no meio do ano e encerrar na virada.
+    const calendarYearSeason = totalMonths === 12 && nextResetAt.getTime() === defaultSeasonResetAt(startedAt, timeZone).getTime();
+    const firstMonth = calendarYearSeason
+      ? start.monthIndex - start.monthIndex % 12
+      : start.monthIndex + (start.day === 1 ? 0 : 1);
+    seasonYear = Math.floor(firstMonth / 12);
+    currentMonth = Math.min(totalMonths, Math.max(1, calendarDate(now).monthIndex - firstMonth + 1));
   }
   if (Number.isFinite(nextResetAt.getTime()) && now.getTime() >= nextResetAt.getTime()) currentMonth = totalMonths;
 
