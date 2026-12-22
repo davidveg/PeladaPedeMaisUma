@@ -1,3 +1,22 @@
+ensure_ota_dependencies() {
+  if [[ -f node_modules/expo/package.json && -f node_modules/expo-router/app.plugin.js ]]; then
+    return 0
+  fi
+
+  if ! command -v npm >/dev/null 2>&1; then
+    printf 'O npm não foi encontrado. Instale o Node.js e confirme o PATH.\n' >&2
+    return 127
+  fi
+
+  printf 'Restaurando as dependências do app a partir do package-lock.json...\n'
+  npm ci --include=dev --no-audit --no-fund || return $?
+
+  if [[ ! -f node_modules/expo/package.json || ! -f node_modules/expo-router/app.plugin.js ]]; then
+    printf 'A instalação terminou, mas o Expo ou o plugin do Expo Router ainda está ausente.\n' >&2
+    return 1
+  fi
+}
+
 check_ota_expo_config() {
   EXPO_NO_DOTENV=1 node ./node_modules/expo/bin/cli config --json --type public >/dev/null &&
     EXPO_NO_DOTENV=1 node ./node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android >/dev/null

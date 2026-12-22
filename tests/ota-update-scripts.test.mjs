@@ -32,11 +32,14 @@ for (const application of applications) test(`script Bash de ${application.scrip
   assert.match(bash, /^#!\/usr\/bin\/env bash/);
   assert.match(bash, /set -Eeuo pipefail/);
   assert.match(bash, /command -v npx/);
-  assert.match(bash, /node_modules\/expo-router\/package\.json/);
-  assert.match(bash, /npm ci/);
-  assert.match(bash, /--channel preview/);
-  assert.match(bash, /--environment preview/);
-  assert.match(bash, /--platform android/);
+  assert.match(bash, /source "\$MOBILE_PATH\/scripts\/ota-node\.sh"\nensure_ota_dependencies\nvalidate_ota_node/);
+  assert.match(powershell, /scripts\/ota-node\.ps1"\) -MobilePath \$mobilePath\s+& \$npxCommand eas-cli@latest update/);
+
+  for (const script of [bash, powershell]) {
+    assert.match(script, /--channel preview/);
+    assert.match(script, /--environment preview/);
+    assert.match(script, /--platform android/);
+  }
 
   for (const value of application.values) {
     assert.match(bash, new RegExp(escapeRegExp(value)));
@@ -44,4 +47,17 @@ for (const application of applications) test(`script Bash de ${application.scrip
   }
 
   await access(bashUrl, constants.X_OK);
+});
+
+test("os dois helpers restauram as dependências pelo lockfile antes do OTA", async () => {
+  const [bash, powershell] = await Promise.all([
+    readFile(new URL("../mobile/scripts/ota-node.sh", import.meta.url), "utf8"),
+    readFile(new URL("../mobile/scripts/ota-node.ps1", import.meta.url), "utf8"),
+  ]);
+
+  for (const helper of [bash, powershell]) {
+    assert.match(helper, /node_modules\/expo\/package\.json/);
+    assert.match(helper, /node_modules\/expo-router\/app\.plugin\.js/);
+    assert.match(helper, /ci --include=dev --no-audit --no-fund/);
+  }
 });

@@ -1,4 +1,4 @@
-#!/usr/bin/env pwsh
+﻿#!/usr/bin/env pwsh
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
@@ -44,6 +44,8 @@ try {
     else {
         throw "O npx não foi encontrado. Instale o Node.js e confirme que ele está disponível no PATH."
     }
+
+    & (Join-Path $mobilePath "scripts/ota-node.ps1") -MobilePath $mobilePath
 
     & $npxCommand eas-cli@latest update `
         --channel preview `

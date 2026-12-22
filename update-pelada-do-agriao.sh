@@ -21,14 +21,6 @@ if ! command -v npx >/dev/null 2>&1; then
   exit 127
 fi
 
-if [[ ! -f "${MOBILE_PATH}/node_modules/expo-router/package.json" ]]; then
-  printf 'Dependências mobile ausentes; executando npm ci em %s...\n' "$MOBILE_PATH"
-  (
-    cd -- "$MOBILE_PATH"
-    npm ci
-  )
-fi
-
 export EXPO_APP_VARIANT="agriao"
 export EXPO_APP_NAME="Pelada do Agrião"
 export EXPO_APP_SLUG="pelada-do-agriao"
@@ -52,6 +44,7 @@ export EXPO_PRIMARY_COLOR="#0B3D2E"
 cd -- "$MOBILE_PATH"
 
 source "$MOBILE_PATH/scripts/ota-node.sh"
+ensure_ota_dependencies
 validate_ota_node "$EXPO_APP_NAME"
 
 npx eas-cli@latest update \
