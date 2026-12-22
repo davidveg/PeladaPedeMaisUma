@@ -15,7 +15,7 @@ test("monta ídolos, classes, recordes e momentos a partir do histórico oficial
   }));
   const hall = buildHallOfFame({
     players: [ana, bia], matches,
-    seasonAwards: [{ seasonNumber: 1, endedAt: "2026-12-31", annualMvp: [{ place: 1, player: ana }, { place: 2, player: bia }] }],
+    seasonAwards: [{ seasonNumber: 2, endedAt: "2026-12-31", annualMvp: [{ place: 1, player: ana }, { place: 2, player: bia }] }],
     achievements: [
       { id: "social_10", playerId: "ana", title: "Ídolo da pelada", description: "Dez reconhecimentos.", icon: "💎", achievedAt: "2026-10-10", matchId: "match-10" },
       { id: "motm_in_defeat", playerId: "bia", title: "Craque até na derrota", description: "Eleita craque na derrota.", icon: "🦁", achievedAt: "2026-10-10", matchId: "match-10" },
@@ -24,6 +24,9 @@ test("monta ídolos, classes, recordes e momentos a partir do histórico oficial
   });
   assert.equal(hall.featured[0].title, "Ídolo da Pelada");
   assert.equal(hall.featured[0].player.id, "ana");
+  assert.equal(hall.featured[0].inductedSeason, 1);
+  assert.equal(hall.featured[0].mvpSeason, 2);
+  assert.equal(hall.featured.find(item => item.id === "manual:special-bia")?.mvpSeason, undefined);
   assert.equal(hall.classes[0].members.length, 2);
   assert.equal(hall.records.find(item => item.id === "games")?.value, 10);
   assert.equal(hall.records.find(item => item.id === "socialAwards")?.players[0].id, "ana");
@@ -32,6 +35,40 @@ test("monta ídolos, classes, recordes e momentos a partir do histórico oficial
   assert.equal(hall.featured.some(item => item.id === "manual:special-bia" && item.title === "Fundadora da pelada"), true);
   assert.equal(hall.collectiveMilestones.some(item => item.id === "collective-matches-10"), true);
   assert.equal(hall.collectiveProgress.length, 3);
+});
+
+test("recupera premiações de classes antigas, inclui empates e reúne títulos no mesmo card", () => {
+  const match = (id, seasonNumber, date, contributions, status = "CLOSED") => ({
+    id, separationId: id, seasonNumber, date, status, title: "Pelada",
+    blue: [ana, bia], yellow: [], blueScore: 2, yellowScore: 0, winnerTeam: "BLUE", contributions,
+  });
+  const hall = buildHallOfFame({
+    players: [ana, bia],
+    matches: [
+      match("old", 1, "2026-02-01", [
+        { scorerPlayerId: "ana", assistPlayerId: "bia" },
+        { scorerPlayerId: "bia" },
+        { scorerPlayerId: "bia", assistPlayerId: "ana", ownGoal: true },
+      ]),
+      match("late", 1, "2026-06-01", [{ scorerPlayerId: "bia" }]),
+      match("open", 1, "2026-03-01", [{ scorerPlayerId: "bia" }], "OPEN"),
+      match("current", 2, "2026-07-01", [{ scorerPlayerId: "ana" }]),
+    ],
+    seasonAwards: [{
+      seasonNumber: 1, startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-05-31",
+      annualMvp: [{ place: 1, player: bia }],
+    }],
+  });
+  assert.equal(hall.featured.length, 2);
+  const [winner, other] = hall.featured;
+  assert.equal(winner.player.id, "bia");
+  assert.equal(winner.mvpSeason, 1);
+  assert.deepEqual(winner.seasonAwards.map(award => award.label), [
+    "Artilheiro da temporada 1 · 1 gol", "Garçom da temporada 1 · 1 assistência",
+  ]);
+  assert.equal(other.player.id, "ana");
+  assert.equal(other.mvpSeason, undefined);
+  assert.deepEqual(other.seasonAwards.map(award => award.label), ["Artilheiro da temporada 1 · 1 gol"]);
 });
 
 test("layouts do Hall usam a paleta configurável e reduzem colunas no celular", async () => {

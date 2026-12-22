@@ -66,7 +66,9 @@ export async function loadHallOfFame() {
     seasonAwards: history.seasonAwards,
   }).achievements.unlocked.map(achievement => ({ ...achievement, playerId: player.id, playerName: player.displayName })));
   const manualHonors = (honorRows.results as any[]).map(row => ({ id: String(row.id), playerId: String(row.player_id), title: String(row.title), reason: String(row.reason), seasonNumber: Number(row.season_number), createdAt: String(row.created_at) }));
-  return buildHallOfFame({ players: [...players.values()], matches: history.matches, seasonAwards: history.seasonAwards, achievements, manualHonors });
+  const seasonAwards = history.seasonAwards.map(award =>
+    award.seasonNumber < history.currentSeasonNumber ? award : { ...award, contributionAwards: [] });
+  return buildHallOfFame({ players: [...players.values()], matches: history.matches, seasonAwards, achievements, manualHonors });
 }
 
 export async function loadPlayerSeasonPassport(player: EngagementPlayer, requestedSeason?: number, requestedMonth?: string | null): Promise<SeasonPassportDetails> {
@@ -105,7 +107,7 @@ async function loadEngagementHistory() {
       WHERE s.deleted_at IS NULL ORDER BY COALESCE(s.match_date,substr(c.created_at,1,10)),c.created_at`).all(),
     db().prepare(`SELECT career_match_id,scorer_player_id,assist_player_id,is_own_goal FROM career_match_contributions`).all(),
     db().prepare(`SELECT month,snapshot FROM monthly_career_awards ORDER BY month`).all(),
-    db().prepare(`SELECT a.season_number,a.ended_at,a.snapshot,r.revealed_from_place FROM career_season_awards a
+    db().prepare(`SELECT a.season_number,a.started_at,a.ended_at,a.snapshot,r.revealed_from_place FROM career_season_awards a
       LEFT JOIN career_mvp_reveals r ON r.season_number=a.season_number ORDER BY a.season_number`).all(),
     db().prepare(`SELECT season_number,season_started_at,next_season_reset_at FROM career_configuration WHERE id=1`).first<any>(),
     db().prepare(`SELECT site_name,team_blue_name,team_yellow_name FROM instance_configuration WHERE id=1`).first<any>(),
@@ -130,6 +132,7 @@ async function loadEngagementHistory() {
     return [{
       ...value,
       seasonNumber: Number(value.seasonNumber || row.season_number),
+      startedAt: value.startedAt ?? row.started_at,
       endedAt: String(value.endedAt || row.ended_at),
       annualMvp: publishedMvpEntries(value.annualMvp || [], row.revealed_from_place),
     }];

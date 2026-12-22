@@ -1,5 +1,6 @@
 import { achievementRarityKey, type CareerAchievement, type EngagementMatch, type SeasonAwardSnapshot } from "./player-engagement.ts";
 import { buildCollectiveEngagement, type CollectiveMilestone, type CollectiveProgress } from "./collective-engagement.ts";
+import { buildSeasonContributionAwards, type SeasonContributionAward } from "./season-contribution-awards.ts";
 
 export type HallPlayer = {
   id: string;
@@ -24,6 +25,8 @@ export type HallFeaturedEntry = {
   title: string;
   reason: string;
   inductedSeason: number;
+  mvpSeason?: number;
+  seasonAwards?: Array<{ kind: SeasonContributionAward["kind"]; seasonNumber: number; label: string }>;
   totals: HallTotals;
   badges: string[];
 };
@@ -147,25 +150,48 @@ export function buildHallOfFame(params: {
   for (const hallClass of [...classes].reverse()) {
     for (const member of hallClass.members) if (member.place === 1) championSeason.set(member.player.id, hallClass.seasonNumber);
   }
+  const contributionAwards = new Map<string, NonNullable<HallFeaturedEntry["seasonAwards"]>>();
+  const eligiblePlayerIds = new Set(playerMap.keys());
+  for (const season of [...params.seasonAwards].sort((a, b) => b.seasonNumber - a.seasonNumber)) {
+    // Older closures only stored the MVP podium.
+    const awards = season.contributionAwards ?? buildSeasonContributionAwards(
+      matches.filter(match => match.seasonNumber === season.seasonNumber && match.date <= season.endedAt
+        && (!season.startedAt || match.date >= season.startedAt.slice(0, 10))),
+      eligiblePlayerIds,
+    );
+    for (const { playerId, kind, value } of awards) {
+      const title = kind === "goals" ? "Artilheiro" : "Garçom";
+      const unit = kind === "goals" ? (value === 1 ? "gol" : "gols") : (value === 1 ? "assistência" : "assistências");
+      const label = `${title} da temporada ${season.seasonNumber} · ${value} ${unit}`;
+      const playerAwards = contributionAwards.get(playerId) ?? [];
+      playerAwards.push({ kind, seasonNumber: season.seasonNumber, label });
+      contributionAwards.set(playerId, playerAwards);
+    }
+  }
   const idolAchievement = new Map<string, CareerAchievement>();
   for (const achievement of params.achievements || []) {
     if (achievement.id === "social_10" && achievement.playerId) idolAchievement.set(achievement.playerId, achievement);
   }
   const seasonForMatch = new Map(matches.map(match => [match.separationId, match.seasonNumber]));
-  const featuredIds = new Set([...idolAchievement.keys(), ...championSeason.keys()]);
+  const featuredIds = new Set([...idolAchievement.keys(), ...championSeason.keys(), ...contributionAwards.keys()]);
   const featured: HallFeaturedEntry[] = [...featuredIds].flatMap((id): HallFeaturedEntry[] => {
     const player = playerMap.get(id);
     if (!player) return [];
     const value = totals.get(id) || emptyTotals();
     const idol = idolAchievement.get(id);
-    const inductedSeason = idol ? seasonForMatch.get(idol.matchId || "") || championSeason.get(id) || 1 : championSeason.get(id) || 1;
-    const badges = [value.motmAwards ? `${value.motmAwards}× craque` : "", value.socialAwards ? `${value.socialAwards}× reconhecido` : "", championSeason.has(id) ? "Campeão anual" : ""].filter(Boolean);
+    const mvpSeason = championSeason.get(id);
+    const seasonAwards = contributionAwards.get(id);
+    const inductedSeason = (idol ? seasonForMatch.get(idol.matchId || "") : undefined) || mvpSeason || seasonAwards?.[0]?.seasonNumber || 1;
+    const badges = [value.motmAwards ? `${value.motmAwards}× craque` : "", value.socialAwards ? `${value.socialAwards}× reconhecido` : "", mvpSeason !== undefined ? "Campeão anual" : ""].filter(Boolean);
     return [{
       id: `automatic:${id}`,
       player,
-      title: idol ? "Ídolo da Pelada" as const : "Lenda da Temporada" as const,
-      reason: idol ? "Entrou para a história ao alcançar dez reconhecimentos sociais da comunidade." : `Liderou a premiação anual da temporada ${championSeason.get(id)}.`,
+      title: idol ? "Ídolo da Pelada" : mvpSeason !== undefined ? "Lenda da Temporada" : "Destaque da Temporada",
+      reason: idol ? "Entrou para a história ao alcançar dez reconhecimentos sociais da comunidade."
+        : mvpSeason !== undefined ? `Liderou a premiação anual da temporada ${mvpSeason}.` : "",
       inductedSeason,
+      mvpSeason,
+      seasonAwards,
       totals: value,
       badges,
     }];
@@ -175,7 +201,7 @@ export function buildHallOfFame(params: {
     if (!player) continue;
     featured.push({ id: `manual:${honor.id}`, player, title: honor.title, reason: honor.reason, inductedSeason: honor.seasonNumber, totals: totals.get(player.id) || emptyTotals(), badges: ["Homenagem especial"] });
   }
-  featured.sort((a, b) => Number(b.title === "Ídolo da Pelada") - Number(a.title === "Ídolo da Pelada") || b.inductedSeason - a.inductedSeason || b.totals.games - a.totals.games).splice(8);
+  featured.sort((a, b) => Number(b.title === "Ídolo da Pelada") - Number(a.title === "Ídolo da Pelada") || b.inductedSeason - a.inductedSeason || Number(b.mvpSeason !== undefined) - Number(a.mvpSeason !== undefined) || b.totals.games - a.totals.games);
 
   const records = recordDefinitions.flatMap(definition => {
     const value = Math.max(0, ...[...totals.values()].map(item => item[definition.id]));

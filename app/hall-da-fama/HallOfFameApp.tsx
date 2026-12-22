@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { HallOfFame } from "../../lib/hall-of-fame";
+import type { HallFeaturedEntry, HallOfFame } from "../../lib/hall-of-fame";
 import { BrandedLoading } from "../components/BrandedLoading";
 import { PlayerPhoto } from "../components/PlayerPhoto";
 import { SiteHeader } from "../components/SiteHeader";
@@ -21,8 +21,12 @@ export default function HallOfFameApp() {
         <div className="hall-community-progress">{(hall.collectiveProgress||[]).map(item=><article key={item.id}><CollectiveBadge kind={item.kind} icon={item.icon} title={item.title}/><div><small>{item.scope === "SEASON" ? "META DA TEMPORADA" : "META HISTÓRICA"}</small><b>{item.title}</b><p>{item.description}</p><div role="progressbar" aria-label={item.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.percent}><i style={{width:`${item.percent}%`}}/></div><em>{item.current} de {item.target}</em></div><strong>{item.percent}%</strong></article>)}</div>
         {(hall.collectiveMilestones||[]).length ? <div className="hall-community-timeline">{hall.collectiveMilestones.map(item=><article key={item.id}><CollectiveBadge kind={item.kind} icon={item.icon} title={item.title}/><div><small>{dateLabel(item.achievedAt)}{item.seasonNumber ? ` · Temporada ${item.seasonNumber}` : ""}</small><h3>{item.title}</h3><p>{item.description}</p>{item.separationId ? <a href={`/partidas?separation=${encodeURIComponent(item.separationId)}&tab=result`}>Rever partida →</a> : null}</div></article>)}</div> : <Empty text="O primeiro marco coletivo aparecerá conforme a pelada avançar nas metas oficiais."/>}
       </section>
-      <section className="hall-section"><SectionTitle eyebrow="GALERIA PRINCIPAL" title="Nomes eternizados" description="Jogadores que alcançaram o reconhecimento de Ídolo da Pelada ou lideraram uma temporada anual."/>
-        {hall.featured.length ? <div className="hall-featured-grid">{hall.featured.map((entry, index) => <article className={`hall-featured-card${index === 0 ? " principal" : ""}`} key={entry.id}><div className="hall-featured-shine"/><span className="hall-class-seal">CLASSE {entry.inductedSeason}</span><PlayerPhoto photoUrl={entry.player.photoUrl} name={entry.player.displayName} large hoverPreview previewSize={360}/><div className="hall-featured-copy"><small>{entry.title.toUpperCase()}</small><h2>{entry.player.displayName}</h2><p>{entry.reason}</p><div className="hall-badges">{entry.badges.map(badge => <span key={badge}>{badge}</span>)}</div></div><dl><div><dt>Jogos</dt><dd>{entry.totals.games}</dd></div><div><dt>Vitórias</dt><dd>{entry.totals.wins}</dd></div><div><dt>Gols</dt><dd>{entry.totals.goals}</dd></div><div><dt>Assist.</dt><dd>{entry.totals.assists}</dd></div></dl><a href={`/estatisticas/avancadas?player=${encodeURIComponent(entry.player.id)}`}>Ver trajetória →</a></article>)}</div> : <Empty text="Os primeiros nomes serão eternizados após o encerramento de uma temporada ou ao alcançar dez reconhecimentos sociais."/>}
+      <section className="hall-section"><SectionTitle eyebrow="GALERIA PRINCIPAL" title="Nomes eternizados" description="Ídolos da comunidade, MVPs, artilheiros e garçons das temporadas encerradas, além de homenagens especiais."/>
+        {hall.featured.length ? (
+          <div className="hall-featured-grid">
+            {hall.featured.map(entry => <FeaturedCard key={entry.id} entry={entry}/>)}
+          </div>
+        ) : <Empty text="Os primeiros nomes serão eternizados após o encerramento de uma temporada ou ao alcançar dez reconhecimentos sociais."/>}
       </section>
       <section className="hall-section"><div className="hall-title-row"><SectionTitle eyebrow="CLASSES ANUAIS" title="A história por temporada" description="Os pódios encerrados ficam congelados para preservar quem marcou cada época."/>{hall.availableSeasons.length ? <label className="hall-season-filter">Temporada<select value={season} onChange={event => setSeason(event.target.value === "all" ? "all" : Number(event.target.value))}><option value="all">Todas as classes</option>{hall.availableSeasons.map(value => <option key={value} value={value}>Temporada {value}</option>)}</select></label> : null}</div>
         {classes.length ? <div className="hall-class-list">{classes.map(item => <article className="hall-class" key={item.seasonNumber}><header><span>CLASSE</span><strong>{item.seasonNumber}</strong><small>Encerrada em {dateLabel(item.endedAt)}</small></header><div>{item.members.map(member => <section key={`${item.seasonNumber}:${member.player.id}`}><em>{member.medal}</em><PlayerPhoto photoUrl={member.player.photoUrl} name={member.player.displayName}/><span><small>{member.title}</small><b>{member.player.displayName}</b><i>{member.totals.games} jogos · {member.totals.wins} vitórias</i></span></section>)}</div></article>)}</div> : <Empty text={season === "all" ? "A primeira classe aparecerá quando uma temporada for encerrada." : "Esta temporada ainda não possui uma classe encerrada."}/>} 
@@ -35,6 +39,41 @@ export default function HallOfFameApp() {
       </section>
     </>}
   </main></div>;
+}
+
+function FeaturedCard({ entry }: { entry: HallFeaturedEntry }) {
+  const isMvp = entry.mvpSeason !== undefined;
+  const badges = isMvp ? entry.badges.filter(badge => badge !== "Campeão anual") : entry.badges;
+
+  return (
+    <article className={isMvp ? "hall-featured-card hall-featured-card--mvp" : "hall-featured-card"}>
+      <div className="hall-featured-heading">
+        <small>{entry.title}</small>
+        <span className="hall-class-seal">Classe {entry.inductedSeason}</span>
+      </div>
+      <PlayerPhoto photoUrl={entry.player.photoUrl} name={entry.player.displayName} large hoverPreview previewSize={360}/>
+      <div className="hall-featured-copy">
+        <h3>{entry.player.displayName}</h3>
+        {entry.reason && <p>{entry.reason}</p>}
+        <div className="hall-badges">
+          {isMvp && <span className="hall-mvp-badge"><span aria-hidden="true">★</span> MVP da temporada {entry.mvpSeason}</span>}
+          {entry.seasonAwards?.map(award => (
+            <span className="hall-season-award-badge" key={`${award.kind}:${award.seasonNumber}`}>
+              <span aria-hidden="true">{award.kind === "goals" ? "⚽" : "🎯"}</span> {award.label}
+            </span>
+          ))}
+          {badges.map(badge => <span key={badge}>{badge}</span>)}
+        </div>
+      </div>
+      <dl>
+        <div><dt>Jogos</dt><dd>{entry.totals.games}</dd></div>
+        <div><dt>Vitórias</dt><dd>{entry.totals.wins}</dd></div>
+        <div><dt>Gols</dt><dd>{entry.totals.goals}</dd></div>
+        <div><dt>Assist.</dt><dd>{entry.totals.assists}</dd></div>
+      </dl>
+      <a href={`/estatisticas/avancadas?player=${encodeURIComponent(entry.player.id)}`}>Ver trajetória →</a>
+    </article>
+  );
 }
 
 function Metric({ value, label }: { value: number; label: string }) { return <div><strong>{value}</strong><span>{label}</span></div>; }

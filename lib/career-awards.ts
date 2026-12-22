@@ -10,6 +10,7 @@ import { buildSeasonMvp } from "./season-mvp";
 import { loadAdvancedStatisticsData } from "./statistics-data";
 import { calculateAdvancedStatistics } from "./statistics-engine";
 import { getMvpRevealControl } from "./career-mvp-reveal";
+import { buildSeasonContributionAwards } from "./season-contribution-awards";
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -89,7 +90,7 @@ export async function finalizeSeasonAwards(params: { seasonNumber: number; start
   if (existing) return { snapshot: parseJson(existing.snapshot, {}), finalizedAt: existing.finalized_at, created: false };
   const mvp = await loadSeasonMvp(params);
   if (!mvp.months.length) throw statusError("A temporada ainda não possui meses consolidados.", 409);
-  const snapshot = { seasonNumber: params.seasonNumber, startedAt: params.startedAt || null, endedAt: params.endedAt, months: mvp.months, annualMvp: mvp.podium, mvpRules: mvp.rules, mvpReferences: mvp.references };
+  const snapshot = { seasonNumber: params.seasonNumber, startedAt: params.startedAt || null, endedAt: params.endedAt, months: mvp.months, annualMvp: mvp.podium, mvpRules: mvp.rules, mvpReferences: mvp.references, contributionAwards: mvp.contributionAwards };
   const finalizedAt = new Date().toISOString();
   const inserted = await db().prepare(`INSERT INTO career_season_awards (season_number,year,started_at,ended_at,snapshot,finalized_by_administrator_id,finalized_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(season_number) DO NOTHING`)
     .bind(params.seasonNumber, Number(params.endedAt.slice(0, 4)), params.startedAt || null, params.endedAt, JSON.stringify(snapshot), params.administratorId, finalizedAt).run();
@@ -117,7 +118,8 @@ export async function loadSeasonMvp({ seasonNumber, startedAt, endedAt }: { seas
     return award && playedMonths.has(award.month) ? [award] : [];
   });
   const statistics = calculateAdvancedStatistics(players, seasonMatches, { from, to: endedAt, recentWindow: 5, minimumGames: 1 });
-  return { ...buildSeasonMvp(awards, statistics.players, statistics.coverage.matches), months: awards.map(award => award.month) };
+  const contributionAwards = buildSeasonContributionAwards(seasonMatches, new Set(players.map(player => player.id)));
+  return { ...buildSeasonMvp(awards, statistics.players, statistics.coverage.matches), months: awards.map(award => award.month), contributionAwards };
 }
 
 async function loadMonthData(month: string) {

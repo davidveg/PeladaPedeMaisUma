@@ -79,10 +79,12 @@ test("fecha a temporada e mantém o pódio em sigilo até a revelação manual",
       assert.equal(response.status, 200);
       return (await response.json()).careerHighlights;
     }
-    async function hallPlaces() {
+    async function hallData() {
       const response = await hallRoute.GET();
-      const hall = await response.json();
-      return hall.classes.flatMap(item => item.members.map(member => member.place));
+      return response.json();
+    }
+    async function hallPlaces() {
+      return (await hallData()).classes.flatMap(item => item.members.map(member => member.place));
     }
     assert.equal((await awardAction("ENABLE_MANUAL_MVP")).status, 200);
     const pendingControl = await awardsRoute.GET(new Request("https://pelada.example/api/career/awards", { headers }));
@@ -103,6 +105,8 @@ test("fecha a temporada e mantém o pódio em sigilo até a revelação manual",
     for (const month of ["01", "02", "03", "04", "05"]) {
       await careerAwards.finalizeMonthlyCareerAward(`2026-${month}`, "MANUAL_SEASON", "admin", now);
     }
+    await db().prepare(`INSERT INTO career_match_contributions (id,career_match_id,scorer_player_id,assist_player_id,team,is_own_goal,created_at) VALUES (?,?,?,?,?,?,?)`)
+      .bind("season-goal", "rating-match-0", rows[0].id, rows[1].id, "BLUE", 0, now).run();
     const beforeClosing = await highlights();
     assert.equal(beforeClosing.annualMvpAwaitingReveal, true);
     assert.deepEqual(beforeClosing.annualMvp, [], "a data final não antecipa a divulgação");
@@ -113,6 +117,11 @@ test("fecha a temporada e mantém o pódio em sigilo até a revelação manual",
     assert.equal(seasonAward.snapshot.mvpReferences.participation, 5);
     assert.equal(previewMvp.podium.length, 3);
     assert.deepEqual(seasonAward.snapshot.annualMvp, previewMvp.podium);
+    assert.deepEqual(seasonAward.snapshot.contributionAwards, [
+      { kind: "goals", playerId: rows[0].id, value: 1 },
+      { kind: "assists", playerId: rows[1].id, value: 1 },
+    ]);
+    assert.equal((await hallData()).featured.some(entry => entry.seasonAwards?.length), false);
     const reloadedAward = await careerAwards.finalizeSeasonAwards(awardParams);
     assert.equal(reloadedAward.created, false);
     assert.deepEqual(reloadedAward.snapshot, seasonAward.snapshot);
@@ -143,6 +152,11 @@ test("fecha a temporada e mantém o pódio em sigilo até a revelação manual",
 
     assert.deepEqual((await highlights()).annualMvp, []);
     assert.deepEqual(await hallPlaces(), []);
+    await db().prepare(`DELETE FROM career_match_contributions WHERE id='season-goal'`).run();
+    const gallery = (await hallData()).featured;
+    assert.equal(gallery.find(entry => entry.player.id === rows[0].id)?.seasonAwards[0].label, "Artilheiro da temporada 1 · 1 gol");
+    assert.equal(gallery.find(entry => entry.player.id === rows[1].id)?.seasonAwards[0].label, "Garçom da temporada 1 · 1 assistência");
+    assert.ok(gallery.every(entry => entry.mvpSeason === undefined));
     assert.equal((await awardAction("REVEAL_MVP_PLACE", { place: 3 }, false)).status, 401);
     assert.equal((await awardAction("REVEAL_MVP_PLACE", { place: 1 })).status, 409);
     const control = await awardsRoute.GET(new Request("https://pelada.example/api/career/awards", { headers }));

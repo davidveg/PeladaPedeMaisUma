@@ -1,4 +1,5 @@
 import type { SelectionResult } from "./match-selection.ts";
+import type { SeasonContributionAward } from "./season-contribution-awards.ts";
 /* Pure engagement projections built from the official career history. */
 import { buildSeasonPassport, PERFECT_SEASON_TARGET, seasonPassportPreview, type SeasonPassport } from "./season-passport.ts";
 import { buildCollectiveEngagement, type CollectiveEngagement, type CollectiveMilestone } from "./collective-engagement.ts";
@@ -59,8 +60,10 @@ export type MonthlyAwardSnapshot = {
 
 export type SeasonAwardSnapshot = {
   seasonNumber: number;
+  startedAt?: string | null;
   endedAt: string;
   annualMvp?: Array<{ place: number; player?: EngagementPlayer }>;
+  contributionAwards?: SeasonContributionAward[];
 };
 
 type Totals = {
