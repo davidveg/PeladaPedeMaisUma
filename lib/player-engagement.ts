@@ -1,6 +1,6 @@
 import type { SelectionResult } from "./match-selection.ts";
 /* Pure engagement projections built from the official career history. */
-import { buildSeasonPassport, seasonPassportPreview, type SeasonPassport } from "./season-passport.ts";
+import { buildSeasonPassport, PERFECT_SEASON_TARGET, seasonPassportPreview, type SeasonPassport } from "./season-passport.ts";
 import { buildCollectiveEngagement, type CollectiveEngagement, type CollectiveMilestone } from "./collective-engagement.ts";
 
 export type EngagementPlayer = { id: string; displayName: string };
@@ -426,7 +426,7 @@ function achievementsFromSeasonAttendance(playerId: string, matches: EngagementM
     const appearances = seasonMatches.filter(match => participantTeam(match, playerId)).length;
     const attendance = appearances / seasonMatches.length;
     const achievements: CareerAchievement[] = [];
-    if (attendance >= .95) achievements.push({
+    if (appearances * 100 >= seasonMatches.length * PERFECT_SEASON_TARGET) achievements.push({
       id: `perfect_season_${season.seasonNumber}`,
       title: "Temporada perfeita",
       description: `Participou de ${appearances} das ${seasonMatches.length} partidas da temporada ${season.seasonNumber} (${Math.round(attendance * 100)}% de assiduidade).`,

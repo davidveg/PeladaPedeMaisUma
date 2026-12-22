@@ -161,7 +161,10 @@ test("renovação móvel tolera uma resposta perdida sem enfraquecer a detecçã
     assert.equal(recoveredRefresh.status, 200);
     const recovered = await recoveredRefresh.json();
     assert.notEqual(recovered.refreshToken, first.refreshToken);
-    const recoveryAudit = await db().prepare(`SELECT new_data FROM audit_logs WHERE action='MOBILE_SESSION_REFRESH' ORDER BY created_at DESC LIMIT 1`).first();
+    const recoveryAudit = await db().prepare(`
+      SELECT new_data FROM audit_logs
+      WHERE action='MOBILE_SESSION_REFRESH' AND entity_id=? AND json_extract(new_data, '$.sessionId')=?`)
+      .bind(memberId, recovered.id).first();
     assert.equal(JSON.parse(recoveryAudit.new_data).graceRecovery, true);
 
     await db().prepare(`UPDATE mobile_sessions SET previous_refresh_valid_until=? WHERE id=?`).bind("2000-01-01T00:00:00.000Z", recovered.id).run();

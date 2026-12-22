@@ -42,12 +42,17 @@
     "wrangler": "4.161.0"
   },
   "overrides": {
+    "cross-spawn": "7.1.2",
     "esbuild": "0.28.1",
     "fflate": "0.8.3",
     "image-size": "2.0.4",
     "js-yaml": "4.3.2",
+    "semver@^6": "6.3.2",
+    "semver@^7": "7.8.6",
+    "terser": "5.51.3",
+    "ws": "8.23.0",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.21"
     }
   },
   "type": "module"

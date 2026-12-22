@@ -195,18 +195,22 @@ test("libera coleções sociais e dez vitórias com o mesmo parceiro", () => {
   assert.ok(bia.has("dynamic_duo"));
 });
 
-test("temporada perfeita exige pelo menos 95% de assiduidade e temporada encerrada", () => {
+test("temporada perfeita exige pelo menos 90% de assiduidade e temporada encerrada", () => {
   const season = Array.from({ length: 20 }, (_, index) => ({ ...match(`season-${index}`, `2026-05-${String(index + 1).padStart(2, "0")}`, "BLUE"), seasonNumber: 4 }));
   season[19] = { ...season[19], blue: season[19].blue.filter(player => player.id !== "ana") };
+  season[18] = { ...season[18], blue: season[18].blue.filter(player => player.id !== "ana") };
   const closed = [{ seasonNumber: 4, endedAt: "2026-06-01", annualMvp: [] }];
   const qualified = buildPlayerEngagement({ player: players.ana, matches: season, currentSeasonNumber: 5, seasonAwards: closed });
-  assert.match(qualified.achievements.unlocked.find(item => item.id === "perfect_season_4")?.description || "", /19 das 20.*95%/);
+  assert.match(qualified.achievements.unlocked.find(item => item.id === "perfect_season_4")?.description || "", /18 das 20.*90%/);
+  const passport = buildSeasonPassport({ player: players.ana, matches: season, seasonNumber: 4 });
+  assert.equal(passport.summary.perfectSeasonTarget, 90);
+  assert.equal(passport.summary.perfectSeasonProgress, 100);
   assert.ok(qualified.achievements.unlocked.some(item => item.id === "undefeated_season_4"));
 
-  season[18] = { ...season[18], blue: season[18].blue.filter(player => player.id !== "ana") };
+  season[17] = { ...season[17], blue: season[17].blue.filter(player => player.id !== "ana") };
   const below = buildPlayerEngagement({ player: players.ana, matches: season, currentSeasonNumber: 5, seasonAwards: closed });
   assert.equal(below.achievements.unlocked.some(item => item.id === "perfect_season_4"), false);
-  const open = buildPlayerEngagement({ player: players.ana, matches: season.slice(0, 19), currentSeasonNumber: 4, seasonAwards: [] });
+  const open = buildPlayerEngagement({ player: players.ana, matches: season.slice(0, 18), currentSeasonNumber: 4, seasonAwards: [] });
   assert.equal(open.achievements.unlocked.some(item => item.id === "perfect_season_4"), false);
 });
 

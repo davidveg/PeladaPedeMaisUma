@@ -1,6 +1,8 @@
 import type { Position } from "./football";
 import type { CareerAchievement, EngagementMatch, EngagementPlayer } from "./player-engagement";
 
+export const PERFECT_SEASON_TARGET = 90;
+
 export type SeasonPassportRecognition = "PARTNER" | "FAIR_PLAY" | "DEFENSE";
 export type SeasonPassportResult = "WIN" | "DRAW" | "LOSS" | "ABSENT";
 
@@ -97,8 +99,8 @@ export function buildSeasonPassport(params: {
     totalMatches: stamps.length,
     appearances,
     attendanceRate,
-    perfectSeasonTarget: 95,
-    perfectSeasonProgress: Math.min(100, Math.round(attendanceRate / .95)),
+    perfectSeasonTarget: PERFECT_SEASON_TARGET,
+    perfectSeasonProgress: stamps.length ? Math.min(100, Math.floor(appearances * 10_000 / (stamps.length * PERFECT_SEASON_TARGET))) : 0,
     currentAttendanceStreak,
     bestAttendanceStreak,
     wins: stamps.filter(stamp => stamp.result === "WIN").length,
